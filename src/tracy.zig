@@ -47,8 +47,9 @@ const ___tracy_c_zone_context = extern struct {
     }
 
     pub inline fn addTextFmt(self: @This(), comptime fmt: []const u8, args: anytype) void {
+        // SAFETY: bufPrint writes the returned slice; formatting failure returns without exposing the buffer.
         var buf: [512]u8 = undefined;
-        const slice = std.fmt.bufPrint(&buf, fmt, args) catch &buf;
+        const slice = std.fmt.bufPrint(&buf, fmt, args) catch return;
         self.addText(slice);
     }
 
