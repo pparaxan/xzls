@@ -668,7 +668,7 @@ fn registerCapability(server: *Server, method: []const u8, registersOptions: ?ty
 fn requestConfiguration(server: *Server) Error!void {
     const configuration_items: [1]types.workspace.configuration.Item = .{
         .{
-            .section = "zls",
+            .section = "xzls",
             .scopeUri = if (server.workspaces.items.len == 1) server.workspaces.items[0].uri.raw else null,
         },
     };
@@ -946,6 +946,13 @@ fn didChangeConfigurationHandler(server: *Server, arena: std.mem.Allocator, noti
             return;
         },
         .object => |object| blk: {
+            if (object.get("xzls")) |settings| break :blk settings;
+            if (object.get("zls")) |settings| break :blk settings;
+            // Push-capable clients can supply the configuration directly,
+            // even when they also advertise the pull configuration request.
+            inline for (@typeInfo(configuration.UnresolvedConfig).@"struct".field_names) |name| {
+                if (object.contains(name)) break :blk notification.settings;
+            }
             if (server.client_capabilities.supports_configuration and
                 server.client_capabilities.supports_workspace_did_change_configuration_dynamic_registration)
             {
@@ -953,7 +960,7 @@ fn didChangeConfigurationHandler(server: *Server, arena: std.mem.Allocator, noti
                 try server.requestConfiguration();
                 return;
             }
-            break :blk object.get("zls") orelse notification.settings;
+            break :blk notification.settings;
         },
         else => notification.settings, // We will definitely fail to parse this
     };

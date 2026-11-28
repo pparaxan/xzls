@@ -6,6 +6,49 @@ const test_options = @import("test_options");
 const io = std.testing.io;
 const allocator = std.testing.allocator;
 
+test "pushed settings apply when a client also supports pull configuration" {
+    const Context = @import("context.zig").Context;
+    var context = try Context.init();
+    defer context.deinit();
+    const server = context.server;
+    server.client_capabilities.supports_configuration = true;
+    server.client_capabilities.supports_workspace_did_change_configuration_dynamic_registration = true;
+    const arena = context.arena.allocator();
+    for ([_][]const u8{
+        "{\"enable_checks\":false}",
+        "{\"xzls\":{\"enable_checks\":false}}",
+        "{\"zls\":{\"enable_checks\":false}}",
+    }) |settings| {
+        const parsed = try std.json.parseFromSliceLeaky(std.json.Value, arena, settings, .{});
+        server.config_manager.config.enable_checks = true;
+        try server.sendNotificationSync(arena, "workspace/didChangeConfiguration", .{ .settings = parsed });
+        try std.testing.expect(!server.config_manager.config.enable_checks);
+    }
+}
+
+test "configuration requests use the xzls section" {
+    const Context = @import("context.zig").Context;
+    var context = try Context.init();
+    defer context.deinit();
+    const Transport = struct {
+        transport: zls.lsp.Transport = .{ .vtable = &.{ .readJsonMessage = read, .writeJsonMessage = write } },
+        requested_xzls: bool = false,
+        fn read(_: *zls.lsp.Transport, _: std.Io, _: std.mem.Allocator) zls.lsp.Transport.ReadError![]u8 {
+            return error.EndOfStream;
+        }
+        fn write(transport: *zls.lsp.Transport, _: std.Io, json: []const u8) zls.lsp.Transport.WriteError!void {
+            const self: *@This() = @fieldParentPtr("transport", transport);
+            self.requested_xzls = std.mem.indexOf(u8, json, "\"section\":\"xzls\"") != null;
+        }
+    };
+    var transport: Transport = .{};
+    context.server.setTransport(&transport.transport);
+    context.server.client_capabilities.supports_configuration = true;
+    context.server.client_capabilities.supports_workspace_did_change_configuration_dynamic_registration = true;
+    try context.server.sendNotificationSync(context.arena.allocator(), "workspace/didChangeConfiguration", .{ .settings = .null });
+    try std.testing.expect(transport.requested_xzls);
+}
+
 test "queued edits analyze the latest document state" {
     try testQueuedEdits(false);
 }
