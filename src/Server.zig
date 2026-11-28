@@ -909,6 +909,7 @@ fn didChangeWatchedFilesHandler(server: *Server, arena: std.mem.Allocator, notif
             },
             else => {},
         }
+        if (DocumentStore.supports_build_system) server.document_store.retryFailedBuildFiles(uri);
     }
     if (updated_files != 0) {
         log.debug("updated {d} watched file(s)", .{updated_files});
@@ -1186,6 +1187,8 @@ fn saveDocumentHandler(server: *Server, arena: std.mem.Allocator, notification: 
 
     if (DocumentStore.supports_build_system and DocumentStore.isBuildFile(document_uri)) {
         server.document_store.invalidateBuildFile(document_uri);
+    } else if (DocumentStore.supports_build_system) {
+        server.document_store.retryFailedBuildFiles(document_uri);
     }
 
     if (server.autofixWorkaround() == .on_save) {

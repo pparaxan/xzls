@@ -61,6 +61,7 @@ pub const BuildFile = struct {
         build_runner_state: BuildRunnerState = .idle,
         version: u32 = 0,
         config: ?bsp.BuildConfig = null,
+        load_failed: bool = false,
     } = .{},
 
     const BuildRunnerState = enum {
@@ -948,6 +949,20 @@ pub fn invalidateBuildFile(self: *DocumentStore, build_file_uri: Uri) void {
     self.wait_group.async(self.io, invalidateBuildFileWorker, .{ self, build_file });
 }
 
+/// Retry failed metadata loads when the client reports a new project state.
+/// Healthy build configurations are left alone on ordinary source saves.
+pub fn retryFailedBuildFiles(self: *DocumentStore, changed_uri: Uri) void {
+    if (!supports_build_system) return;
+    for (self.build_files.values()) |build_file| {
+        const root = std.mem.lastIndexOfScalar(u8, build_file.uri.raw, '/') orelse continue;
+        if (!std.mem.startsWith(u8, changed_uri.raw, build_file.uri.raw[0 .. root + 1])) continue;
+        build_file.impl.mutex.lockUncancelable(self.io);
+        const retry = build_file.impl.load_failed and build_file.impl.build_runner_state == .idle;
+        build_file.impl.mutex.unlock(self.io);
+        if (retry) self.invalidateBuildFile(build_file.uri);
+    }
+}
+
 const LoadDirectoryError = error{UnsupportedScheme} || std.mem.Allocator.Error || std.Io.Dir.OpenError;
 
 pub fn loadDirectoryRecursive(store: *DocumentStore, directory_uri: Uri) LoadDirectoryError!usize {
@@ -1220,8 +1235,15 @@ fn invalidateBuildFileWorker(self: *DocumentStore, build_file: *BuildFile) std.I
                 }
                 self.notifyBuildEnd(.failed);
                 build_file.impl.mutex.lockUncancelable(self.io);
-                defer build_file.impl.mutex.unlock(self.io);
+                build_file.impl.load_failed = true;
+                if (build_file.impl.build_runner_state == .running_but_already_invalidated) {
+                    build_file.impl.build_runner_state = .running;
+                    build_file.impl.mutex.unlock(self.io);
+                    self.notifyBuildStart();
+                    continue;
+                }
                 build_file.impl.build_runner_state = .idle;
+                build_file.impl.mutex.unlock(self.io);
                 return;
             },
         };
@@ -1232,6 +1254,7 @@ fn invalidateBuildFileWorker(self: *DocumentStore, build_file: *BuildFile) std.I
             .running => {
                 var old_config = build_file.impl.config;
                 build_file.impl.config = build_config;
+                build_file.impl.load_failed = false;
                 build_file.impl.build_runner_state = .idle;
                 build_file.impl.mutex.unlock(self.io);
 
