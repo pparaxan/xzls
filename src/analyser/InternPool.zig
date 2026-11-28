@@ -1582,6 +1582,7 @@ fn addExtra(ip: *InternPool, comptime T: type, extra: T) Allocator.Error!u32 {
 }
 
 fn extraData(ip: *const InternPool, comptime T: type, index: u32) T {
+    // SAFETY: The loop assigns every reflected struct field before returning the completed value.
     var result: T = undefined;
     var i: u32 = 0;
     const type_info = @typeInfo(T).@"struct";
@@ -1864,6 +1865,7 @@ fn intFitsInType(
     switch (ip.indexToKey(val)) {
         .undefined_value, .unknown_value => return true,
         inline .int_i64_value, .int_u64_value => |value| {
+            // SAFETY: Mutable.init writes the used limbs, and toConst exposes only those initialized limbs.
             var buffer: [std.math.big.int.calcTwosCompLimbCount(64)]std.math.big.Limb = undefined;
             var big_int: std.math.big.int.Mutable = .init(&buffer, value.int);
             return big_int.toConst().fitsInTwosComp(info.signedness, info.bits);
@@ -5358,6 +5360,7 @@ fn testCoerce(ip: *InternPool, dest_ty: Index, inst: Index, expected: Index) !vo
     defer arena_allocator.deinit();
     const arena = arena_allocator.allocator();
 
+    // SAFETY: This is an output parameter for coerce, which initializes it before any diagnostic is read.
     var err_msg: ErrorMsg = undefined;
     const actual = try ip.coerce(arena, dest_ty, inst, builtin.target, &err_msg);
     if (expected == actual) return;

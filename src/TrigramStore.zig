@@ -473,6 +473,7 @@ const CuckooFilter = struct {
         _,
 
         const precomputed_odd_hashes = blk: {
+            // SAFETY: The comptime loop writes every hash-table entry before the table is returned.
             var table: [255]u32 = undefined;
 
             for (&table, 0..) |*h, index| {
@@ -653,6 +654,7 @@ test CuckooFilter {
     defer entries.deinit(allocator);
     try entries.ensureTotalCapacity(allocator, element_count);
 
+    // SAFETY: filter.reset initializes every bucket before the test inserts or queries entries.
     var buckets: [filter_size]CuckooFilter.Bucket = undefined;
     var filter: CuckooFilter = .init(&buckets);
     var filter_prng: std.Random.DefaultPrng = .init(42);

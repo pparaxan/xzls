@@ -205,8 +205,11 @@ fn generateExplicitVariableTypeActions(builder: *Builder, source_index: usize) e
         const loc = offsets.nodeToLoc(tree, node);
         if (source_index < loc.start or source_index > loc.end) continue;
         const init = decl.ast.init_node.unwrap() orelse continue;
+        // SAFETY: Both supported initializer branches assign this node; all other paths continue the loop.
         var type_node: Ast.Node.Index = undefined;
+        // SAFETY: Both supported initializer branches produce replacement text before the action is constructed.
         var replacement: []const u8 = undefined;
+        // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
         var params_buffer: [2]Ast.Node.Index = undefined;
         if (tree.builtinCallParams(&params_buffer, init)) |params| {
             if (!std.mem.eql(u8, tree.tokenSlice(tree.nodeMainToken(init)), "@as") or params.len != 2) continue;

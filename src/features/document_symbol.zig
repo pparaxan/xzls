@@ -140,6 +140,7 @@ pub fn getDocumentSymbols(
             .fn_decl,
             => |tag| blk: {
                 if (tag != .fn_decl and tree.nodeTag(walker.parentNode()) == .fn_decl) continue;
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buffer: [1]Ast.Node.Index = undefined;
                 const fn_info = tree.fullFnProto(&buffer, node).?;
                 const name_token = fn_info.name_token orelse continue;

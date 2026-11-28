@@ -121,6 +121,7 @@ fn hoverSymbolWithType(
             .fn_proto_simple,
             .fn_decl,
             => def: {
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buf: [1]Ast.Node.Index = undefined;
                 if (tree.fullFnProto(&buf, node)) |fn_proto| {
                     break :def try Analyser.getFunctionSignatureUnindented(arena, tree, fn_proto);

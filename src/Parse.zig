@@ -280,6 +280,7 @@ fn parseContainerMembers(p: *Parse) Error!Members {
         err,
     } = .none;
 
+    // SAFETY: A parsed field assigns this token before field_state permits a previous-field diagnostic.
     var last_field: TokenIndex = undefined;
 
     // Skip container doc comments.

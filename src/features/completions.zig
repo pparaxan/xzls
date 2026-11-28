@@ -235,6 +235,7 @@ fn typeToCompletion(builder: *Builder, ty: Analyser.Type) Analyser.Error!void {
 fn declToCompletion(builder: *Builder, decl_handle: Analyser.DeclWithHandle) Analyser.Error!void {
     const name = decl_handle.handle.tree.tokenSlice(decl_handle.nameToken());
 
+    // SAFETY: The list starts with length zero; append writes each element before it appears in items.
     var doc_comments_buffer: [2][]const u8 = undefined;
     var doc_comments: std.ArrayList([]const u8) = .initBuffer(&doc_comments_buffer);
     if (try decl_handle.docComments(builder.arena)) |docs| {
@@ -269,6 +270,7 @@ fn declToCompletion(builder: *Builder, decl_handle: Analyser.DeclWithHandle) Ana
         const node_with_handle = resolved_ty.data.compile_error;
         const tree = &node_with_handle.handle.tree;
 
+        // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
         var buffer: [2]Ast.Node.Index = undefined;
         const params = tree.builtinCallParams(&buffer, node_with_handle.node) orelse break :blk null;
         if (params.len != 1) break :blk null;
@@ -1990,6 +1992,7 @@ fn getSwitchOrStructInitContext(
 }
 
 fn getReturnTypeNode(tree: *const Ast, nodes: []const Ast.Node.Index) ?Ast.Node.Index {
+    // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
     var func_buf: [1]Ast.Node.Index = undefined;
     for (nodes) |node| {
         const func = tree.fullFnProto(&func_buf, node) orelse continue;
@@ -2248,6 +2251,7 @@ fn collectContainerNodes(
         if (try builder.analyser.resolveTypeOfNode(.of(nodes[0], handle))) |raw_type| {
             if (try builder.analyser.resolveFuncProtoOfCallable(raw_type)) |function| {
                 for (nodes[1..]) |ancestor| {
+                    // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                     var buffer: [1]Ast.Node.Index = undefined;
                     const call = handle.tree.fullCall(&buffer, ancestor) orelse continue;
                     if (call.ast.fn_expr != nodes[0]) continue;

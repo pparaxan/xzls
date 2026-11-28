@@ -338,6 +338,7 @@ pub const Manager = struct {
     ) error{ Canceled, OutOfMemory }!void {
         if (builtin.os.tag == .wasi) return;
 
+        // SAFETY: The first loop assigns every pointer before the validation loop reads the array.
         var values: [file_system_config_options.len]*?[]const u8 = undefined;
         inline for (file_system_config_options, &values) |file_config, *value| {
             value.* = &@field(config, file_config.name);
@@ -587,6 +588,7 @@ pub fn getZigEnv(
         const source = try allocator.dupeSentinel(u8, zig_env_result.stdout, 0);
         defer allocator.free(source);
 
+        // SAFETY: The ZON parser initializes diagnostics on failure; only the ParseZon handler reads them.
         var diagnostics: std.zon.parse.Diagnostics = undefined;
 
         return std.zon.parse.fromSlice(
@@ -644,6 +646,7 @@ comptime {
 pub const UnresolvedConfig = blk: {
     const struct_info: std.lang.Type.Struct = @typeInfo(Config).@"struct";
     var field_types = struct_info.field_types[0..].*;
+    // SAFETY: The loop initializes every field attribute before the array is passed to @Struct.
     var field_attrs: [field_types.len]std.lang.Type.Struct.FieldAttributes = undefined;
     for (&field_types, &field_attrs) |*field_type, *attr| {
         field_type.* = if (@typeInfo(field_type.*) != .optional) ?field_type.* else field_type.*;

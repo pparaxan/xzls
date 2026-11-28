@@ -129,7 +129,9 @@ pub fn loadBuildConfiguration(
     };
     errdefer child.kill(io);
 
+    // SAFETY: MultiReader.init initializes the stream storage before any reader consumes it.
     var multi_reader_buffer: Io.File.MultiReader.Buffer(2) = undefined;
+    // SAFETY: MultiReader.init initializes this value immediately, before its readers or deinit are used.
     var multi_reader: Io.File.MultiReader = undefined;
     multi_reader.init(
         gpa,
@@ -141,6 +143,7 @@ pub fn loadBuildConfiguration(
     const stdout = multi_reader.reader(0);
     const stderr = multi_reader.reader(1);
 
+    // SAFETY: The writer starts empty and flushes only bytes written into this buffer.
     var stdin_buffer: [256]u8 = undefined;
     var stdin_writer = child.stdin.?.writer(io, &stdin_buffer);
 
@@ -948,6 +951,7 @@ pub const BuildOnSave = struct {
             if (builtin.os.tag == .windows) return .is_windows;
 
             if (builtin.os.tag == .linux) blk: {
+                // SAFETY: uname fills this output structure; the success assertion precedes every field access.
                 var utsname: std.os.linux.utsname = undefined;
                 std.debug.assert(std.os.linux.uname(&utsname) == 0);
                 const unparsed_version = std.mem.sliceTo(&utsname.release, 0);
@@ -1120,7 +1124,9 @@ pub const BuildOnSave = struct {
             dir.closeAndFree(gpa, io);
         }
 
+        // SAFETY: MultiReader.init initializes the stream storage before any reader consumes it.
         var multi_reader_buffer: Io.File.MultiReader.Buffer(2) = undefined;
+        // SAFETY: MultiReader.init initializes this value immediately, before its readers or deinit are used.
         var multi_reader: Io.File.MultiReader = undefined;
         multi_reader.init(
             gpa,
@@ -1132,6 +1138,7 @@ pub const BuildOnSave = struct {
         const stdout = multi_reader.reader(0);
         const stderr = multi_reader.reader(1);
 
+        // SAFETY: The writer starts empty and flushes only bytes written into this buffer.
         var stdin_writer_buffer: [256]u8 = undefined;
         var stdin_writer = state.child_process.stdin.?.writer(io, &stdin_writer_buffer);
         var client: Client = .{

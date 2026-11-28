@@ -22,6 +22,7 @@ pub fn renderToFile(
     options: RenderOptions,
     file: std.Io.File,
 ) (std.Io.File.Writer.Error || std.Io.File.Writer.EndError || std.mem.Allocator.Error)!void {
+    // SAFETY: The writer starts empty and flushes only bytes written into this buffer.
     var buffer: [4096]u8 = undefined;
     var file_writer = file.writer(io, &buffer);
     renderToWriter(tree, options, &file_writer.interface) catch |err| switch (err) {
@@ -333,6 +334,7 @@ const PrintAst = struct {
             .array_init,
             .array_init_comma,
             => {
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buffer: [2]Ast.Node.Index = undefined;
                 const array_init = tree.fullArrayInit(&buffer, node).?;
                 try p.renderOptField(array_init.ast.type_expr, "type_expr", .always_render);
@@ -347,6 +349,7 @@ const PrintAst = struct {
             .struct_init,
             .struct_init_comma,
             => {
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buffer: [2]Ast.Node.Index = undefined;
                 const struct_init = tree.fullStructInit(&buffer, node).?;
                 try p.renderOptField(struct_init.ast.type_expr, "type_expr", .always_render);
@@ -358,6 +361,7 @@ const PrintAst = struct {
             .call,
             .call_comma,
             => {
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buffer: [1]Ast.Node.Index = undefined;
                 const call = tree.fullCall(&buffer, node).?;
                 try p.renderField(call.ast.fn_expr, "fn_expr");
@@ -410,6 +414,7 @@ const PrintAst = struct {
             .fn_proto_one,
             .fn_proto,
             => {
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buffer: [1]Ast.Node.Index = undefined;
                 const fn_proto = tree.fullFnProto(&buffer, node).?;
                 try p.renderOptTokenField(fn_proto.visib_token, "visib_token", .hide_if_none);
@@ -433,6 +438,7 @@ const PrintAst = struct {
             .builtin_call,
             .builtin_call_comma,
             => {
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buffer: [2]Ast.Node.Index = undefined;
                 const params = tree.builtinCallParams(&buffer, node).?;
                 try p.renderNodeSliceField(params, "params");
@@ -458,6 +464,7 @@ const PrintAst = struct {
             .tagged_union_enum_tag,
             .tagged_union_enum_tag_trailing,
             => {
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buffer: [2]Ast.Node.Index = undefined;
                 const container_decl = tree.fullContainerDecl(&buffer, node).?;
                 try p.renderOptTokenField(container_decl.layout_token, "layout_token", .hide_if_none);
@@ -480,6 +487,7 @@ const PrintAst = struct {
             .block,
             .block_semicolon,
             => {
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buffer: [2]Ast.Node.Index = undefined;
                 for (tree.blockStatements(&buffer, node).?) |statement| {
                     try p.renderItem(statement);
@@ -856,6 +864,7 @@ pub fn main(init: std.process.Init) !u8 {
     const source = source: {
         const source_file = try std.Io.Dir.cwd().openFile(io, file_path, .{});
         defer source_file.close(io);
+        // SAFETY: The reader fills bytes before exposing them; its buffer length excludes unwritten storage.
         var read_buffer: [4096]u8 = undefined;
         var file_reader = source_file.reader(io, &read_buffer);
         break :source try std.zig.readSourceFileToEndAlloc(gpa, &file_reader);

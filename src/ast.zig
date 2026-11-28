@@ -733,6 +733,7 @@ pub fn lastToken(tree: *const Ast, node: Node.Index) Ast.TokenIndex {
                 .array_init_one_comma, .array_init_dot_two_comma, .array_init_dot_comma, .array_init_comma => true,
                 else => unreachable,
             };
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buffer: [2]Node.Index = undefined;
             const array_init = tree.fullArrayInit(&buffer, n).?;
             const last_element = array_init.ast.elements[array_init.ast.elements.len - 1];
@@ -750,6 +751,7 @@ pub fn lastToken(tree: *const Ast, node: Node.Index) Ast.TokenIndex {
         .struct_init,
         .struct_init_comma,
         => |tag| {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buffer: [2]Node.Index = undefined;
             const struct_init = tree.fullStructInit(&buffer, n).?;
             end_offset += 1; // rbrace
@@ -772,6 +774,7 @@ pub fn lastToken(tree: *const Ast, node: Node.Index) Ast.TokenIndex {
         .call,
         .call_comma,
         => |tag| {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buffer: [1]Node.Index = undefined;
             const call = tree.fullCall(&buffer, n).?;
             end_offset += 1; // rparen
@@ -794,6 +797,7 @@ pub fn lastToken(tree: *const Ast, node: Node.Index) Ast.TokenIndex {
         .fn_proto_one,
         .fn_proto,
         => {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buffer: [1]Ast.Node.Index = undefined;
             const fn_proto = tree.fullFnProto(&buffer, n).?;
             if (fn_proto.ast.return_type.unwrap()) |return_type| {
@@ -810,6 +814,7 @@ pub fn lastToken(tree: *const Ast, node: Node.Index) Ast.TokenIndex {
         .builtin_call,
         .builtin_call_comma,
         => |tag| {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buffer: [2]Node.Index = undefined;
             const params = tree.builtinCallParams(&buffer, n).?;
             if (params.len == 0) {
@@ -841,6 +846,7 @@ pub fn lastToken(tree: *const Ast, node: Node.Index) Ast.TokenIndex {
         .tagged_union_enum_tag,
         .tagged_union_enum_tag_trailing,
         => |tag| {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buffer: [2]Ast.Node.Index = undefined;
             const container_decl = tree.fullContainerDecl(&buffer, n).?;
             if (container_decl.ast.members.len == 0) {
@@ -889,6 +895,7 @@ pub fn lastToken(tree: *const Ast, node: Node.Index) Ast.TokenIndex {
         .block,
         .block_semicolon,
         => |tag| {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buffer: [2]Ast.Node.Index = undefined;
             const statements = tree.blockStatements(&buffer, n).?;
             if (statements.len == 0) {
@@ -969,6 +976,7 @@ pub fn isTaggedUnion(tree: *const Ast, node: Ast.Node.Index) bool {
     if (tree.tokenTag(tree.nodeMainToken(node)) != .keyword_union)
         return false;
 
+    // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
     var buf: [2]Ast.Node.Index = undefined;
     const decl = tree.fullContainerDecl(&buf, node) orelse
         return false;
@@ -1519,6 +1527,7 @@ pub const Iterator = union(enum) {
                 return first;
             },
             .fn_proto => |*fn_proto| {
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buffer: [1]Ast.Node.Index = undefined;
                 const func = tree.fullFnProto(&buffer, fn_proto.node).?;
                 var func_it: FnParamIterator = .{

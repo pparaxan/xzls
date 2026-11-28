@@ -132,6 +132,7 @@ pub fn build(b: *Build) !void {
     if (b.isRoot()) { // zig build release
         const targets = comptime if (xzls_version.pre == null) release_targets ++ additional_tagged_release_targets else release_targets;
 
+        // SAFETY: The target loop assigns every artifact before the release steps consume the array.
         var release_artifacts: [targets.len]*Build.Step.Compile = undefined;
         for (targets, &release_artifacts) |target_query, *artifact| {
             const release_target = b.resolveTargetQuery(target_query);

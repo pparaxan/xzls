@@ -1544,6 +1544,7 @@ fn coalesceChanges(server: *Server, incoming: *BufferedMessage, queue: *std.Io.Q
     var changes: std.ArrayList(types.TextDocument.ContentChangeEvent) = .empty;
     // Bound each batch so a continuously typing client cannot starve requests.
     for (0..queue.capacity()) |_| {
+        // SAFETY: queue.get initializes the returned entry, and count is checked before that entry is read.
         var next: [1]Incoming = undefined;
         const count = queue.get(server.io, &next, 0) catch |err| switch (err) {
             error.Closed => 0,
@@ -1576,6 +1577,7 @@ fn coalesceChanges(server: *Server, incoming: *BufferedMessage, queue: *std.Io.Q
 /// document state. Requests and document boundaries retain their original order.
 pub fn loop(server: *Server) LoopError!void {
     std.debug.assert(server.transport != null);
+    // SAFETY: The queue starts empty and writes each slot before returning a message from it.
     var storage: [64]Incoming = undefined;
     var queue: std.Io.Queue(Incoming) = .init(&storage);
     var reader: std.Io.Group = .init;
@@ -1761,6 +1763,7 @@ fn handleViewMemoryLayout(server: *Server, arena: std.mem.Allocator, params_val:
             const container_handle = info.scope_handle.handle;
             const tree = &container_handle.tree;
             const node = info.scope_handle.toNode();
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var member_buf: [2]std.zig.Ast.Node.Index = undefined;
             if (tree.fullContainerDecl(&member_buf, node)) |container_decl| {
                 for (container_decl.ast.members) |member| {
@@ -1861,6 +1864,7 @@ fn handleViewComptime(server: *Server, arena: std.mem.Allocator, params_val: ?st
             const container_handle = info.scope_handle.handle;
             const tree = &container_handle.tree;
             const node = info.scope_handle.toNode();
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var member_buf: [2]std.zig.Ast.Node.Index = undefined;
             if (tree.fullContainerDecl(&member_buf, node)) |container_decl| {
                 for (container_decl.ast.members) |member| {

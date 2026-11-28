@@ -256,6 +256,7 @@ fn generateFoldingRanges(allocator: std.mem.Allocator, tree: *const Ast, encodin
             .fn_proto_simple,
             // .fn_decl
             => {
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buffer: [1]Ast.Node.Index = undefined;
                 const fn_proto = tree.fullFnProto(&buffer, node).?;
 
@@ -321,6 +322,7 @@ fn generateFoldingRanges(allocator: std.mem.Allocator, tree: *const Ast, encodin
             .tagged_union_enum_tag,
             .tagged_union_enum_tag_trailing,
             => {
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buffer: [2]Ast.Node.Index = undefined;
                 const container_decl = tree.fullContainerDecl(&buffer, node).?;
                 if (container_decl.ast.members.len != 0) {

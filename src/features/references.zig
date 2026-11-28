@@ -203,6 +203,7 @@ const Builder = struct {
             .struct_init_dot_two_comma,
             => {
                 if (builder.local_only_decl) return;
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buffer: [2]Ast.Node.Index = undefined;
                 const struct_init = tree.fullStructInit(&buffer, node).?;
                 for (struct_init.ast.fields) |value_node| { // the node of `value` in `.name = value`
@@ -660,6 +661,7 @@ const CallBuilder = struct {
             .call_one,
             .call_one_comma,
             => {
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buf: [1]Ast.Node.Index = undefined;
                 const call = tree.fullCall(&buf, node).?;
 

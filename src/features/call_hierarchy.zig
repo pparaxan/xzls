@@ -48,6 +48,7 @@ fn createCallHierarchyItem(
     encoding: offsets.Encoding,
 ) error{OutOfMemory}!?types.call_hierarchy.Item {
     const tree = &handle.tree;
+    // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
     var buf: [1]Ast.Node.Index = undefined;
     const fn_info = tree.fullFnProto(&buf, fn_node) orelse return null;
     const name_token = fn_info.name_token orelse return null;
@@ -91,6 +92,7 @@ pub fn @"textDocument/prepareCallHierarchy"(
         const candidate: Ast.Node.Index = @fromBackingInt(@intCast(idx));
         switch (tree.nodeTag(candidate)) {
             .fn_decl, .fn_proto, .fn_proto_multi, .fn_proto_one, .fn_proto_simple => {
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buf: [1]Ast.Node.Index = undefined;
                 if (tree.fullFnProto(&buf, candidate)) |fn_info| {
                     if (fn_info.name_token) |name_token| {
@@ -155,6 +157,7 @@ pub fn @"callHierarchy/incomingCalls"(
         const candidate: Ast.Node.Index = @fromBackingInt(@intCast(idx));
         switch (tree.nodeTag(candidate)) {
             .fn_decl, .fn_proto, .fn_proto_multi, .fn_proto_one, .fn_proto_simple => {
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buf: [1]Ast.Node.Index = undefined;
                 if (tree.fullFnProto(&buf, candidate)) |fn_info| {
                     if (fn_info.name_token) |nt| {
@@ -183,6 +186,7 @@ pub fn @"callHierarchy/incomingCalls"(
             }
         }
     }
+    // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
     var buf: [1]Ast.Node.Index = undefined;
     const fn_info = tree.fullFnProto(&buf, fn_node) orelse return null;
     const nt = fn_info.name_token orelse return null;
@@ -263,6 +267,7 @@ pub fn @"callHierarchy/outgoingCalls"(
         const candidate: Ast.Node.Index = @fromBackingInt(@intCast(idx));
         switch (tree.nodeTag(candidate)) {
             .fn_decl, .fn_proto, .fn_proto_multi, .fn_proto_one, .fn_proto_simple => {
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buf: [1]Ast.Node.Index = undefined;
                 if (tree.fullFnProto(&buf, candidate)) |fn_info| {
                     if (fn_info.name_token) |nt| {
@@ -304,6 +309,7 @@ pub fn @"callHierarchy/outgoingCalls"(
     while (try walker.nextIgnoreClose(arena, tree)) |child| {
         switch (tree.nodeTag(child)) {
             .call, .call_comma, .call_one, .call_one_comma => {
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buf: [1]Ast.Node.Index = undefined;
                 const call = tree.fullCall(&buf, child) orelse continue;
                 const called_node = call.ast.fn_expr;

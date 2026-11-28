@@ -139,7 +139,9 @@ fn matchNodes(
     const tgt_is_call = tgt_tag == .call or tgt_tag == .call_comma or tgt_tag == .call_one or tgt_tag == .call_one_comma;
     if (pat_is_call or tgt_is_call) {
         if (!pat_is_call or !tgt_is_call) return false;
+        // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
         var pbuf: [1]Ast.Node.Index = undefined;
+        // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
         var tbuf: [1]Ast.Node.Index = undefined;
         const pcall = pat_tree.fullCall(&pbuf, actual_pat) orelse return false;
         const tcall = tgt_tree.fullCall(&tbuf, actual_tgt) orelse return false;

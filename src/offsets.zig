@@ -748,6 +748,7 @@ pub const multiple = struct {
         ;
 
         const source_indices: []const usize = &.{ 3, 9, 6, 0 };
+        // SAFETY: indexToPosition fills every output position before the test compares the array.
         var result_positions: [4]Position = undefined;
         try multiple.indexToPosition(std.testing.allocator, text, source_indices, &result_positions, .@"utf-16");
 
@@ -790,6 +791,7 @@ pub const multiple = struct {
             .{ .start = 3, .end = 9 },
             .{ .start = 6, .end = 0 },
         };
+        // SAFETY: locToRange fills every output range before the test compares the array.
         var result_ranges: [2]Range = undefined;
         try multiple.locToRange(std.testing.allocator, text, locs, &result_ranges, .@"utf-16");
 

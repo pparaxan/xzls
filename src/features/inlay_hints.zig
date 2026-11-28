@@ -464,6 +464,7 @@ fn writeNodeInlayHint(
         => {
             if (!builder.config.inlay_hints_show_parameter_name) return;
 
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var params: [1]Ast.Node.Index = undefined;
             const call = tree.fullCall(&params, node).?;
             try writeCallNodeHint(builder, call);
@@ -478,6 +479,7 @@ fn writeNodeInlayHint(
             if (var_decl.ast.type_node != .none) return;
             // Typed initializers already spell out the variable's type.
             if (var_decl.ast.init_node.unwrap()) |init_node| {
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buffer: [2]Ast.Node.Index = undefined;
                 if (tree.fullArrayInit(&buffer, init_node)) |init| {
                     if (init.ast.type_expr.unwrap()) |type_expr| switch (tree.nodeTag(type_expr)) {
@@ -562,6 +564,7 @@ fn writeNodeInlayHint(
             const item = std.zig.BuiltinFn.list.get(name) orelse return;
             if (excluded_builtins_set.get(item.tag)) return;
 
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buffer: [2]Ast.Node.Index = undefined;
             const params = tree.builtinCallParams(&buffer, node).?;
 
@@ -581,6 +584,7 @@ fn writeNodeInlayHint(
         .struct_init_comma,
         => {
             if (!builder.config.inlay_hints_show_struct_literal_field_type) return;
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buffer: [2]Ast.Node.Index = undefined;
             const struct_init = tree.fullStructInit(&buffer, node).?;
             for (struct_init.ast.fields) |value_node| { // the node of `value` in `.name = value`

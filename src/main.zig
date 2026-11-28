@@ -92,6 +92,7 @@ fn logFn(
     comptime format: []const u8,
     args: anytype,
 ) void {
+    // SAFETY: Logging formatters return only written bytes; the fixed writer also tracks its initialized prefix.
     var buffer: [4096]u8 = undefined;
     comptime std.debug.assert(buffer.len >= xzls.lsp.minimum_logging_buffer_size);
 
@@ -266,6 +267,7 @@ fn @"zls env"(
     const log_file_path = try defaultLogFilePath(io, allocator, environ_map);
     defer if (log_file_path) |path| allocator.free(path);
 
+    // SAFETY: The writer starts empty and flushes only bytes written into this buffer.
     var buffer: [512]u8 = undefined;
     var file_writer = std.Io.File.stdout().writer(io, &buffer);
     const writer = &file_writer.interface;
@@ -580,6 +582,7 @@ pub fn main(init: std.process.Init) !u8 {
         log_file = null;
     };
 
+    // SAFETY: Logging formatters return only written bytes; the fixed writer also tracks its initialized prefix.
     var read_buffer: [256]u8 = undefined;
     var stdio_transport: xzls.lsp.Transport.Stdio = .init(&read_buffer, .stdin(), .stdout());
 

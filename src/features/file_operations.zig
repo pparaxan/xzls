@@ -32,6 +32,7 @@ pub fn willRename(server: *Server, arena: std.mem.Allocator, params: types.works
         var edits: std.ArrayList(types.TextEdit) = .empty;
         for (0..tree.nodes.len) |i| {
             const node: std.zig.Ast.Node.Index = @fromBackingInt(@intCast(i));
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buffer: [2]std.zig.Ast.Node.Index = undefined;
             const arguments = tree.builtinCallParams(&buffer, node) orelse continue;
             if (arguments.len != 1 or !std.mem.eql(u8, tree.tokenSlice(tree.nodeMainToken(node)), "@import")) continue;

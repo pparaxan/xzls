@@ -56,6 +56,7 @@ const Source = struct {
         if (depth == 0) return null;
         if (self.initializer(node)) |value| return self.rootPath(value, depth - 1);
         if (self.member(node, "root_module")) return self.rootPath(self.tree.nodeData(node).node_and_token[0], depth - 1);
+        // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
         var buffer: [1]Ast.Node.Index = undefined;
         const call = self.tree.fullCall(&buffer, node) orelse return null;
         if (self.member(call.ast.fn_expr, "module") and call.ast.params.len == 1) {
@@ -67,6 +68,7 @@ const Source = struct {
                 remaining -= 1;
                 receiver = value;
             }
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var dependency_buffer: [1]Ast.Node.Index = undefined;
             const dependency = self.tree.fullCall(&dependency_buffer, receiver) orelse return null;
             if (!self.member(dependency.ast.fn_expr, "dependency") or dependency.ast.params.len == 0) return null;
@@ -84,6 +86,7 @@ const Source = struct {
         const options = call.ast.params[option_index];
         if (imports.field(&self.tree, options, "root_module")) |root_module| return self.rootPath(root_module, depth - 1);
         const root_file = imports.field(&self.tree, options, "root_source_file") orelse return null;
+        // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
         var path_buffer: [1]Ast.Node.Index = undefined;
         const path_call = self.tree.fullCall(&path_buffer, root_file) orelse return null;
         if (!self.member(path_call.ast.fn_expr, "path") or path_call.ast.params.len != 1) return null;
@@ -95,6 +98,7 @@ const Source = struct {
         var result: ?[]const u8 = null;
         for (0..self.tree.nodes.len) |i| {
             const node: Ast.Node.Index = @fromBackingInt(@intCast(i));
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buffer: [1]Ast.Node.Index = undefined;
             const call = self.tree.fullCall(&buffer, node) orelse continue;
             if (!self.member(call.ast.fn_expr, "addModule") or call.ast.params.len != 2) continue;
@@ -116,6 +120,7 @@ pub fn collect(arena: std.mem.Allocator, io: std.Io, path: []const u8, cache: ?[
     var modules: std.array_hash_map.String(Module) = .empty;
     for (0..source.tree.nodes.len) |i| {
         const node: Ast.Node.Index = @fromBackingInt(@intCast(i));
+        // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
         var buffer: [1]Ast.Node.Index = undefined;
         const call = source.tree.fullCall(&buffer, node) orelse continue;
         if (!source.member(call.ast.fn_expr, "addModule") and !source.member(call.ast.fn_expr, "createModule")) continue;
@@ -124,6 +129,7 @@ pub fn collect(arena: std.mem.Allocator, io: std.Io, path: []const u8, cache: ?[
         const options = call.ast.params[if (source.member(call.ast.fn_expr, "addModule")) @as(usize, 1) else 0];
         var list = imports.field(&source.tree, options, "imports") orelse continue;
         if (source.tree.nodeTag(list) == .address_of) list = source.tree.nodeData(list).node;
+        // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
         var fields_buffer: [2]Ast.Node.Index = undefined;
         const fields = source.tree.fullArrayInit(&fields_buffer, list) orelse continue;
         for (fields.ast.elements) |entry| {
@@ -134,6 +140,7 @@ pub fn collect(arena: std.mem.Allocator, io: std.Io, path: []const u8, cache: ?[
         }
     }
     for (0..source.tree.nodes.len) |i| {
+        // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
         var buffer: [1]Ast.Node.Index = undefined;
         const call = source.tree.fullCall(&buffer, @fromBackingInt(@intCast(i))) orelse continue;
         if (!source.member(call.ast.fn_expr, "addImport") or call.ast.params.len != 2) continue;

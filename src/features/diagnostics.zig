@@ -186,6 +186,7 @@ fn collectWarnStyleDiagnostics(
 
             if (!std.mem.eql(u8, call_name, "@import")) continue;
 
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buffer: [2]Ast.Node.Index = undefined;
             const params = tree.builtinCallParams(&buffer, node).?;
 
@@ -218,6 +219,7 @@ fn collectWarnStyleDiagnostics(
                 .fn_proto_simple,
                 .fn_decl,
                 => blk: {
+                    // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                     var buf: [1]Ast.Node.Index = undefined;
                     const func = tree.fullFnProto(&buf, decl_idx).?;
                     if (func.extern_export_inline_token != null) break :blk;
@@ -380,6 +382,7 @@ fn getErrorBundleFromAstCheck(
 
     process.stdin = null;
 
+    // SAFETY: The reader fills bytes before exposing them; its buffer length excludes unwritten storage.
     var buffer: [4096]u8 = undefined;
     var file_reader = process.stderr.?.readerStreaming(io, &buffer);
     const stderr = file_reader.interface.allocRemaining(allocator, .limited(16 * 1024 * 1024)) catch |err| switch (err) {
@@ -699,7 +702,9 @@ pub fn collectResourceDiagnostics(
             .aligned_var_decl,
             .assign,
             => {
+                // SAFETY: Each supported declaration or assignment assigns the name token before it is inspected.
                 var name_token: Ast.TokenIndex = undefined;
+                // SAFETY: Each supported declaration or assignment supplies an initializer before analysis continues.
                 var init_node_raw: Ast.Node.Index = undefined;
 
                 if (tag == .assign) {
@@ -730,6 +735,7 @@ pub fn collectResourceDiagnostics(
                     }
                 }
 
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buf: [1]Ast.Node.Index = undefined;
                 const call = tree.fullCall(&buf, init_node) orelse continue;
                 const called_fn_expr = call.ast.fn_expr;
@@ -916,6 +922,7 @@ pub fn collectEagerSemanticDiagnostics(
             .call,
             .call_comma,
             => {
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var params_buf: [1]Ast.Node.Index = undefined;
                 const call = tree.fullCall(&params_buf, node) orelse continue;
 

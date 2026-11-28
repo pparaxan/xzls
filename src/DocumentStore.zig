@@ -514,6 +514,7 @@ pub const Handle = struct {
             if (std.mem.eql(u8, name, "@import")) {
                 try file_imports.ensureUnusedCapacity(allocator, 1);
 
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buffer: [2]Ast.Node.Index = undefined;
                 const params = tree.builtinCallParams(&buffer, node).?;
                 if (params.len < 1) continue;

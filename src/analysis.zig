@@ -583,6 +583,7 @@ pub fn getVariableSignature(
         .tagged_union_two,
         .tagged_union_two_trailing,
         => end_token: {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buf: [2]Ast.Node.Index = undefined;
             const container_decl = tree.fullContainerDecl(&buf, init_node).?;
 
@@ -891,6 +892,7 @@ fn resolveGenericTypeInternal(
 fn findReturnStatementInternal(tree: *const Ast, body: Ast.Node.Index, already_found: *bool) ?Ast.Node.Index {
     var result: ?Ast.Node.Index = null;
 
+    // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
     var buffer: [2]Ast.Node.Index = undefined;
     const statements = tree.blockStatements(&buffer, body) orelse return null;
 
@@ -928,6 +930,7 @@ fn resolveReturnValueOfFuncNode(
 ) Error!?Type {
     const tree = &handle.tree;
 
+    // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
     var buf: [1]Ast.Node.Index = undefined;
     const fn_proto = tree.fullFnProto(&buf, func_node).?;
     const has_body = tree.nodeTag(func_node) == .fn_decl;
@@ -1047,6 +1050,7 @@ fn resolveUnionTag(analyser: *Analyser, ty: Type) Error!?Type {
     const node = scope_handle.toNode();
     const handle = scope_handle.handle;
 
+    // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
     var buf: [2]Ast.Node.Index = undefined;
     const container_decl = handle.tree.fullContainerDecl(&buf, node) orelse
         return null;
@@ -1536,6 +1540,7 @@ fn resolveCoercedIPValue(
     defer arena_allocator.deinit();
     const arena = arena_allocator.allocator();
 
+    // SAFETY: This is an output parameter for coerce, which initializes it before any diagnostic is read.
     var err_msg: ErrorMsg = undefined;
     const new_index = try analyser.ip.coerce(arena, ip_ty, ip_index, builtin.target, &err_msg);
 
@@ -1680,6 +1685,7 @@ fn resolveErrorSetIPIndex(analyser: *Analyser, options: ResolveOptions) Error!?I
 fn coerceIP(analyser: *Analyser, dest_ty: InternPool.Index, inst: InternPool.Index) error{OutOfMemory}!?InternPool.Index {
     if (inst == .none)
         return .none;
+    // SAFETY: This is an output parameter for coerce, which initializes it before any diagnostic is read.
     var err_msg: ErrorMsg = undefined;
     const coerced_sentinel = try analyser.ip.coerce(analyser.arena, dest_ty, inst, builtin.target, &err_msg);
     if (coerced_sentinel != .none)
@@ -1858,6 +1864,7 @@ fn resolveCallsiteReferences(analyser: *Analyser, decl_handle: DeclWithHandle, p
 
     const func_decl: Declaration = .{ .ast_node = pay.func };
 
+    // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
     var func_buf: [1]Ast.Node.Index = undefined;
     const func = tree.fullFnProto(&func_buf, pay.func).?;
 
@@ -1878,6 +1885,7 @@ fn resolveCallsiteReferences(analyser: *Analyser, decl_handle: DeclWithHandle, p
 
     for (refs.items) |ref| {
         const ref_tree = &ref.handle.tree;
+        // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
         var call_buf: [1]Ast.Node.Index = undefined;
         const call = ref_tree.fullCall(&call_buf, ref.node) orelse continue;
 
@@ -2123,6 +2131,7 @@ fn resolveTypeOfNodeUncached(analyser: *Analyser, options: ResolveOptions) Error
         .call_one,
         .call_one_comma,
         => {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buffer: [1]Ast.Node.Index = undefined;
             const call = tree.fullCall(&buffer, node).?;
 
@@ -2195,6 +2204,7 @@ fn resolveTypeOfNodeUncached(analyser: *Analyser, options: ResolveOptions) Error
         .struct_init_one,
         .struct_init_one_comma,
         => {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buffer: [2]Ast.Node.Index = undefined;
             const struct_init = tree.fullStructInit(&buffer, node).?;
 
@@ -2304,6 +2314,7 @@ fn resolveTypeOfNodeUncached(analyser: *Analyser, options: ResolveOptions) Error
         .array_init,
         .array_init_comma,
         => {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buffer: [2]Ast.Node.Index = undefined;
             const array_init_info = tree.fullArrayInit(&buffer, node).?;
 
@@ -2386,6 +2397,7 @@ fn resolveTypeOfNodeUncached(analyser: *Analyser, options: ResolveOptions) Error
                     else => break :not_a_tuple,
                 }
 
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buffer: [2]Ast.Node.Index = undefined;
                 const container_decl = tree.fullContainerDecl(&buffer, node).?;
                 if (container_decl.ast.members.len == 0) break :not_a_tuple; // technically a tuple
@@ -2414,6 +2426,7 @@ fn resolveTypeOfNodeUncached(analyser: *Analyser, options: ResolveOptions) Error
         .builtin_call_two,
         .builtin_call_two_comma,
         => {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buffer: [2]Ast.Node.Index = undefined;
             const params = tree.builtinCallParams(&buffer, node).?;
 
@@ -2585,6 +2598,7 @@ fn resolveTypeOfNodeUncached(analyser: *Analyser, options: ResolveOptions) Error
         .fn_proto_simple,
         .fn_decl,
         => {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buf: [1]Ast.Node.Index = undefined;
             const fn_proto = tree.fullFnProto(&buf, node).?;
 
@@ -2691,6 +2705,7 @@ fn resolveTypeOfNodeUncached(analyser: *Analyser, options: ResolveOptions) Error
         .@"if", .if_simple => {
             const if_node = ast.fullIf(tree, node).?;
 
+            // SAFETY: The list starts with length zero; append writes each element before it appears in items.
             var either_buffer: [2]Type.TypeWithDescriptor = undefined;
             var either: std.ArrayList(Type.TypeWithDescriptor) = .initBuffer(&either_buffer);
 
@@ -2805,6 +2820,7 @@ fn resolveTypeOfNodeUncached(analyser: *Analyser, options: ResolveOptions) Error
         .block_two,
         .block_two_semicolon,
         => {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buffer: [2]Ast.Node.Index = undefined;
             const statements = tree.blockStatements(&buffer, node).?;
             if (statements.len == 0) {
@@ -4414,6 +4430,7 @@ pub const Type = struct {
         if (!self.isContainerKind(.keyword_struct)) return false;
         const node = scope_handle.toNode();
         const tree = &scope_handle.handle.tree;
+        // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
         var buf: [2]Ast.Node.Index = undefined;
         const full = tree.fullContainerDecl(&buf, node) orelse return true;
         for (full.ast.members) |member| {
@@ -4675,6 +4692,7 @@ pub const Type = struct {
                 const handle = info.scope_handle.handle;
                 const tree = &handle.tree;
                 const node = info.scope_handle.toNode();
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buf: [2]Ast.Node.Index = undefined;
                 const container_decl = tree.fullContainerDecl(&buf, node) orelse return null;
 
@@ -4742,6 +4760,7 @@ pub const Type = struct {
         const handle = info.scope_handle.handle;
         const tree = &handle.tree;
         const node = info.scope_handle.toNode();
+        // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
         var buf: [2]Ast.Node.Index = undefined;
         const container_decl = tree.fullContainerDecl(&buf, node) orelse return null;
 
@@ -4796,6 +4815,7 @@ pub const Type = struct {
         return switch (self.data) {
             .container => |info| {
                 const container = info.scope_handle.toNode();
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buf: [2]Ast.Node.Index = undefined;
                 const tree = &info.scope_handle.handle.tree;
                 // try to parse something that looks like (and only looks like) `const X = @This();`
@@ -5048,6 +5068,7 @@ pub const Type = struct {
                             const doc_scope = try handle.getDocumentScope();
                             const function_scope = innermostScopeAtIndexWithTag(doc_scope, tree.tokenStart(token - 1), .initOne(.function)).unwrap() orelse break :blk;
                             const function_node = doc_scope.getScopeAstNode(function_scope).?;
+                            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                             var buf: [1]Ast.Node.Index = undefined;
                             const func = tree.fullFnProto(&buf, function_node).?;
                             const func_name_token = func.name_token orelse break :blk;
@@ -5084,6 +5105,7 @@ pub const Type = struct {
                             return;
                         }
 
+                        // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                         var container_decl_buffer: [2]Ast.Node.Index = undefined;
                         const container_decl = tree.fullContainerDecl(&container_decl_buffer, node).?;
 
@@ -6241,6 +6263,7 @@ pub const DeclWithHandle = struct {
 
     pub fn isPublic(self: DeclWithHandle) bool {
         const tree = self.handle.tree;
+        // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
         var buf: [1]Ast.Node.Index = undefined;
         return switch (self.decl) {
             .ast_node => |node| switch (tree.nodeTag(node)) {
@@ -6663,6 +6686,7 @@ pub fn innermostContainer(analyser: *Analyser, handle: *DocumentStore.Handle, so
             },
             .function => {
                 const function_node = document_scope.getScopeAstNode(scope_index).?;
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buf: [1]Ast.Node.Index = undefined;
                 const func = tree.fullFnProto(&buf, function_node).?;
                 var it: ast.FnParamIterator = .init(&func, tree);
@@ -6781,6 +6805,7 @@ pub fn lookupSymbolContainer(
 
     if (handle.tree.mode == .zon) {
         const root_node = handle.tree.nodeData(.root).node;
+        // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
         var buf: [2]Ast.Node.Index = undefined;
         if (handle.tree.fullStructInit(&buf, root_node)) |struct_init| {
             for (struct_init.ast.fields) |field_init| {
@@ -7198,6 +7223,7 @@ pub fn resolveExpressionTypeFromAncestors(
         .struct_init,
         .struct_init_comma,
         => {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buffer: [2]Ast.Node.Index = undefined;
             const struct_init = tree.fullStructInit(&buffer, ancestors[0]).?;
             if (std.mem.findScalar(Ast.Node.Index, struct_init.ast.fields, node) != null) {
@@ -7219,6 +7245,7 @@ pub fn resolveExpressionTypeFromAncestors(
         .array_init,
         .array_init_comma,
         => {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buffer: [2]Ast.Node.Index = undefined;
             const array_init = tree.fullArrayInit(&buffer, ancestors[0]).?;
             const element_index = std.mem.findScalar(Ast.Node.Index, array_init.ast.elements, node) orelse
@@ -7333,6 +7360,7 @@ pub fn resolveExpressionTypeFromAncestors(
         .call_one,
         .call_one_comma,
         => {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buffer: [1]Ast.Node.Index = undefined;
             const call = tree.fullCall(&buffer, ancestors[0]).?;
 
@@ -7404,6 +7432,7 @@ pub fn resolveExpressionTypeFromAncestors(
             const return_expr = tree.nodeData(ancestors[0]).opt_node.unwrap() orelse return null;
             if (node != return_expr) return null;
 
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var func_buf: [1]Ast.Node.Index = undefined;
             for (1..ancestors.len) |index| {
                 const func = tree.fullFnProto(&func_buf, ancestors[index]) orelse continue;
@@ -7471,6 +7500,7 @@ pub fn resolveExpressionTypeFromAncestors(
         .builtin_call_two,
         .builtin_call_two_comma,
         => {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buffer: [2]Ast.Node.Index = undefined;
             const params = tree.builtinCallParams(&buffer, ancestors[0]).?;
             const call_name = tree.tokenSlice(tree.nodeMainToken(ancestors[0]));
@@ -7529,6 +7559,7 @@ pub fn resolveExpressionTypeFromAncestors(
             switch (expr_ty.data) {
                 .pointer => |info| switch (info.flags.size) {
                     .slice => {
+                        // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                         var buffer: [2]Ast.Node.Index = undefined;
                         const array_init = tree.fullArrayInit(&buffer, node) orelse return null;
                         return .{
@@ -7547,6 +7578,7 @@ pub fn resolveExpressionTypeFromAncestors(
                 .ip_index => |payload| switch (analyser.ip.indexToKey(payload.type)) {
                     .pointer_type => |pointer_info| switch (pointer_info.flags.size) {
                         .slice => {
+                            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                             var buffer: [2]Ast.Node.Index = undefined;
                             const array_init = tree.fullArrayInit(&buffer, node) orelse return null;
                             const ty = try analyser.ip.get(.{
@@ -7572,6 +7604,7 @@ pub fn resolveExpressionTypeFromAncestors(
         .fn_proto_one,
         .fn_proto,
         => {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buf: [1]Ast.Node.Index = undefined;
             const proto = tree.fullFnProto(&buf, ancestors[0]).?;
             if (node.toOptional() == proto.ast.addrspace_expr) {

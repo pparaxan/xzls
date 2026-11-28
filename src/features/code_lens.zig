@@ -19,6 +19,7 @@ pub fn list(server: *Server, arena: std.mem.Allocator, params: types.code_lens.P
     for (0..handle.tree.nodes.len) |i| {
         const node: std.zig.Ast.Node.Index = @fromBackingInt(@intCast(i));
         if (handle.tree.nodeTag(node) != .fn_decl) continue;
+        // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
         var buffer: [1]std.zig.Ast.Node.Index = undefined;
         const function = handle.tree.fullFnProto(&buffer, node) orelse continue;
         const name = function.name_token orelse continue;

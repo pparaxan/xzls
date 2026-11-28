@@ -59,6 +59,7 @@ pub fn @"textDocument/selectionRange"(
                 // Function parameters are not stored in the AST explicitly, iterate over them
                 // manually.
                 .fn_proto, .fn_proto_multi, .fn_proto_one, .fn_proto_simple => {
+                    // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                     var buffer: [1]Ast.Node.Index = undefined;
                     const fn_proto = handle.tree.fullFnProto(&buffer, node).?;
                     var param_it: ast.FnParamIterator = .init(&fn_proto, &handle.tree);

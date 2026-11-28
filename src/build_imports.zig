@@ -52,6 +52,7 @@ fn existingPath(allocator: std.mem.Allocator, io: std.Io, path: []const u8) erro
 }
 
 pub fn field(tree: *const Ast, node: Ast.Node.Index, name: []const u8) ?Ast.Node.Index {
+    // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
     var buffer: [2]Ast.Node.Index = undefined;
     const init = tree.fullStructInit(&buffer, node) orelse return null;
     for (init.ast.fields) |value| {

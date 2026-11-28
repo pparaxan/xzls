@@ -108,6 +108,7 @@ pub const Declaration = union(enum) {
         func: Ast.Node.Index,
 
         pub fn get(self: Param, tree: *const Ast) ?Ast.full.FnProto.Param {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buffer: [1]Ast.Node.Index = undefined;
             const func = tree.fullFnProto(&buffer, self.func).?;
             var param_index: u16 = 0;
@@ -173,6 +174,7 @@ pub const Declaration = union(enum) {
     pub fn nameToken(decl: Declaration, tree: *const Ast) Ast.TokenIndex {
         return switch (decl) {
             .ast_node => |node| {
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buffer: [1]Ast.Node.Index = undefined;
                 const token_index = switch (tree.nodeTag(node)) {
                     .local_var_decl,
@@ -768,6 +770,7 @@ noinline fn walkContainerDecl(
     const tracy_zone = tracy.trace(@src());
     defer tracy_zone.end();
 
+    // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
     var buf: [2]Ast.Node.Index = undefined;
     const container_decl = tree.fullContainerDecl(&buf, node_idx).?;
 
@@ -806,6 +809,7 @@ noinline fn walkContainerDecl(
             .fn_proto_simple,
             .fn_decl,
             => {
+                // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
                 var buffer: [1]Ast.Node.Index = undefined;
                 const name_token = tree.fullFnProto(&buffer, decl).?.name_token orelse continue;
                 try scope.pushDeclaration(name_token, .{ .ast_node = decl }, .other);
@@ -853,6 +857,7 @@ noinline fn walkFuncNode(
     tree: *const Ast,
     node_idx: Ast.Node.Index,
 ) error{OutOfMemory}!void {
+    // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
     var buf: [1]Ast.Node.Index = undefined;
     const func = tree.fullFnProto(&buf, node_idx).?;
 
@@ -920,6 +925,7 @@ fn walkBlockNodeKeepOpen(
         );
     }
 
+    // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
     var buffer: [2]Ast.Node.Index = undefined;
     const statements = tree.blockStatements(&buffer, node_idx).?;
 

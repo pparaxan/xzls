@@ -330,6 +330,7 @@ fn writeNodeTokens(builder: *Builder, node: Ast.Node.Index) Analyser.Error!void 
                 try writeTokenMod(builder, label_token, .label, .{ .declaration = true });
             }
 
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buffer: [2]Ast.Node.Index = undefined;
             const statements = tree.blockStatements(&buffer, node).?;
 
@@ -358,6 +359,7 @@ fn writeNodeTokens(builder: *Builder, node: Ast.Node.Index) Analyser.Error!void 
         .tagged_union_two,
         .tagged_union_two_trailing,
         => {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buf: [2]Ast.Node.Index = undefined;
             const decl: Ast.full.ContainerDecl = tree.fullContainerDecl(&buf, node).?;
 
@@ -406,6 +408,7 @@ fn writeNodeTokens(builder: *Builder, node: Ast.Node.Index) Analyser.Error!void 
         .fn_proto_multi,
         .fn_decl,
         => |tag| {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buf: [1]Ast.Node.Index = undefined;
             const fn_proto: Ast.full.FnProto = tree.fullFnProto(&buf, node).?;
 
@@ -601,6 +604,7 @@ fn writeNodeTokens(builder: *Builder, node: Ast.Node.Index) Analyser.Error!void 
         .array_init_dot_two,
         .array_init_dot_two_comma,
         => {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buf: [2]Ast.Node.Index = undefined;
             const array_init: Ast.full.ArrayInit = tree.fullArrayInit(&buf, node).?;
 
@@ -618,6 +622,7 @@ fn writeNodeTokens(builder: *Builder, node: Ast.Node.Index) Analyser.Error!void 
         .struct_init_dot_two,
         .struct_init_dot_two_comma,
         => {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buf: [2]Ast.Node.Index = undefined;
             const struct_init: Ast.full.StructInit = tree.fullStructInit(&buf, node).?;
 
@@ -649,6 +654,7 @@ fn writeNodeTokens(builder: *Builder, node: Ast.Node.Index) Analyser.Error!void 
         .call_one,
         .call_one_comma,
         => {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var params: [1]Ast.Node.Index = undefined;
             const call = tree.fullCall(&params, node).?;
 
@@ -719,6 +725,7 @@ fn writeNodeTokens(builder: *Builder, node: Ast.Node.Index) Analyser.Error!void 
         .builtin_call_two,
         .builtin_call_two_comma,
         => {
+            // SAFETY: AST helpers initialize the scratch entries they return; callers only read those returned entries.
             var buffer: [2]Ast.Node.Index = undefined;
             const params = tree.builtinCallParams(&buffer, node).?;
 

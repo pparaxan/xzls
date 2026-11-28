@@ -189,6 +189,7 @@ fn generateSchemaFile(
     const schema_file = try std.Io.Dir.cwd().createFile(io, path, .{});
     defer schema_file.close(io);
 
+    // SAFETY: The writer starts empty and flushes only bytes written into this buffer.
     var buffer: [4096]u8 = undefined;
     var file_writer = schema_file.writer(io, &buffer);
     const writer = &file_writer.interface;
@@ -340,6 +341,7 @@ fn generateVSCodeConfigFile(
         });
     }
 
+    // SAFETY: The writer starts empty and flushes only bytes written into this buffer.
     var buffer: [4096]u8 = undefined;
     var file_writer = config_file.writer(io, &buffer);
     const writer = &file_writer.interface;
@@ -526,6 +528,7 @@ fn collectBuiltinData(allocator: std.mem.Allocator, version: []const u8, langref
         builtins.deinit(allocator);
     }
 
+    // SAFETY: Entering the builtin section sets depth to zero before any depth increment or decrement.
     var depth: u32 = undefined;
     while (true) {
         const token = tokenizer.next();
@@ -934,6 +937,7 @@ fn generateVersionDataFile(
     var builtin_file = try std.Io.Dir.cwd().createFile(io, output_path, .{});
     defer builtin_file.close(io);
 
+    // SAFETY: The writer starts empty and flushes only bytes written into this buffer.
     var buffer: [4096]u8 = undefined;
     var file_writer = builtin_file.writer(io, &buffer);
     const writer = &file_writer.interface;
