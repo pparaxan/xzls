@@ -1665,6 +1665,9 @@ pub fn coerce(
     err_msg: *ErrorMsg,
 ) Allocator.Error!Index {
     assert(ip.isType(dest_ty));
+    // Every failed coercion must leave a diagnostic, including the generic
+    // unsupported-conversion path at the end of this function.
+    err_msg.* = .{ .expected_type = .{ .expected = dest_ty, .actual = inst } };
     if (dest_ty == .unknown_type) return .unknown_unknown;
     switch (ip.typeOf(dest_ty)) {
         .unknown_type => return .unknown_unknown,
@@ -5313,6 +5316,21 @@ fn testResolvePeerTypesInOrder(ip: *InternPool, lhs: Index, rhs: Index, expected
     if (expected == actual) return;
     std.debug.print("expected `{f}`, found `{f}`\n", .{ expected.fmtDebug(ip), actual.fmtDebug(ip) });
     return error.TestExpectedEqual;
+}
+
+test "unsupported coercion initializes its diagnostic" {
+    const gpa = std.testing.allocator;
+    var ip: InternPool = try .init(std.testing.io, gpa);
+    defer ip.deinit(gpa);
+    var arena: std.heap.ArenaAllocator = .init(gpa);
+    defer arena.deinit();
+    // SAFETY: coerce writes the diagnostic before returning a failed conversion.
+    var message: ErrorMsg = undefined;
+    const result = try ip.coerce(arena.allocator(), .bool_type, .zero_comptime_int, builtin.target, &message);
+    try std.testing.expectEqual(Index.none, result);
+    try std.testing.expect(message == .expected_type);
+    try std.testing.expectEqual(Index.bool_type, message.expected_type.expected);
+    try std.testing.expectEqual(Index.zero_comptime_int, message.expected_type.actual);
 }
 
 test "coerce int" {
