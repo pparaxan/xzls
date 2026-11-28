@@ -48,7 +48,8 @@ pub fn resolve(server: *Server, arena: std.mem.Allocator, lens: types.code_lens.
     result.command = .{
         .title = try arena.print("{d} reference{s}", .{ locations.len, if (locations.len == 1) @as([]const u8, "") else "s" }),
         .command = "editor.action.showReferences",
-        .arguments = &.{ try json(arena, data.uri), try json(arena, data.position), try json(arena, locations) },
+        // The response is serialized after this handler returns.
+        .arguments = try arena.dupe(std.json.Value, &.{ try json(arena, data.uri), try json(arena, data.position), try json(arena, locations) }),
     };
     return result;
 }
