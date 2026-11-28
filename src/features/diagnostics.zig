@@ -29,6 +29,7 @@ pub fn generateDiagnostics(
     defer config_arena.deinit();
     const effective_config = try server.configForUri(config_arena.allocator(), handle.uri);
     const config = &effective_config;
+    const ignored = try server.checksIgnored(config_arena.allocator(), handle.uri);
 
     var maybe_eb: ?*const std.zig.ErrorBundle = null;
 
@@ -77,7 +78,7 @@ pub fn generateDiagnostics(
 
         var diagnostics: std.ArrayList(types.Diagnostic) = .empty;
 
-        if (handle.tree.mode == .zig) {
+        if (!ignored and handle.tree.mode == .zig) {
             var analyser = server.initAnalyser(arena, handle);
             defer analyser.deinit();
             try code_actions.collectAutoDiscardDiagnostics(&analyser, handle, arena, &diagnostics, server.offset_encoding);
@@ -88,15 +89,15 @@ pub fn generateDiagnostics(
             }
         }
 
-        if (config.warn_style and handle.tree.mode == .zig) {
+        if (!ignored and config.warn_style and handle.tree.mode == .zig) {
             try collectWarnStyleDiagnostics(&handle.tree, arena, &diagnostics, server.offset_encoding);
         }
 
-        if (config.highlight_global_var_declarations and handle.tree.mode == .zig) {
+        if (!ignored and config.highlight_global_var_declarations and handle.tree.mode == .zig) {
             try collectGlobalVarDiagnostics(&handle.tree, arena, &diagnostics, server.offset_encoding);
         }
 
-        if (config.enable_checks and handle.tree.mode == .zig) {
+        if (!ignored and config.enable_checks and handle.tree.mode == .zig) {
             try collectDiagnostics(&handle.tree, arena, &diagnostics, server.offset_encoding, config);
         }
 

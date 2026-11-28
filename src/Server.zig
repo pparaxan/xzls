@@ -302,6 +302,20 @@ pub fn configForUri(server: *Server, arena: std.mem.Allocator, uri: Uri) error{ 
     return config;
 }
 
+pub fn checksIgnored(server: *Server, arena: std.mem.Allocator, uri: Uri) error{ OutOfMemory, Canceled }!bool {
+    const path = uri.toFsPath(arena) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.UnsupportedScheme => return false,
+    };
+    return @import("check_ignore.zig").isIgnored(server.io, server.allocator, path) catch |err| switch (err) {
+        error.OutOfMemory, error.Canceled => |e| return e,
+        else => {
+            server.showMessage(.Warning, "Failed to read .xzlsignore for {s}: {t}", .{ path, err });
+            return false;
+        },
+    };
+}
+
 fn reloadProjectConfiguration(server: *Server, arena: std.mem.Allocator) error{ OutOfMemory, Canceled }!void {
     var options: configuration.UnresolvedConfig = .{};
     if (server.workspaces.items.len == 1) {
@@ -666,8 +680,11 @@ fn initializedHandler(server: *Server, arena: std.mem.Allocator, notification: t
         // Include project settings so saves, external edits and deletions reload them.
         var watcher: std.json.ObjectMap = .empty;
         try watcher.putNoClobber(arena, "globPattern", .{ .string = "**/*.{zig,zon,json}" });
-        var watchers_arr: std.json.Array = try .initCapacity(arena, 1);
+        var watchers_arr: std.json.Array = try .initCapacity(arena, 2);
         watchers_arr.appendAssumeCapacity(.{ .object = watcher });
+        var ignore_watcher: std.json.ObjectMap = .empty;
+        try ignore_watcher.putNoClobber(arena, "globPattern", .{ .string = "**/.xzlsignore" });
+        watchers_arr.appendAssumeCapacity(.{ .object = ignore_watcher });
         var fs_watcher_obj: std.json.ObjectMap = .empty;
         try fs_watcher_obj.putNoClobber(arena, "watchers", .{ .array = watchers_arr });
         const json_val: std.json.Value = .{ .object = fs_watcher_obj };
@@ -966,6 +983,11 @@ fn didChangeWatchedFilesHandler(server: *Server, arena: std.mem.Allocator, notif
             else => return error.InvalidParams,
         };
         const file_extension = std.Io.Dir.path.extension(uri.raw);
+        if (std.mem.endsWith(u8, uri.raw, "/.xzlsignore")) {
+            var handles = DocumentStore.HandleIterator{ .store = &server.document_store };
+            while (handles.next()) |handle| if (handle.lsp_synced) server.generateDiagnostics(handle);
+            continue;
+        }
         if (std.mem.endsWith(u8, uri.raw, "/xzls.json")) {
             try server.reloadProjectConfiguration(arena);
             try server.resolveConfiguration();

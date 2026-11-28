@@ -163,6 +163,7 @@ fn matches(condition: ?std.json.Value, path: []const u8) bool {
 // '*' stays in one directory; '**' spans directories. Matching is anchored.
 pub fn glob(pattern: []const u8, text: []const u8) bool {
     if (text.len > std.Io.Dir.max_path_bytes or pattern.len > std.Io.Dir.max_path_bytes) return false;
+    if (std.mem.indexOfAny(u8, pattern, "*?") == null) return std.mem.eql(u8, pattern, text);
     var rows: [2][std.Io.Dir.max_path_bytes + 1]bool = @splat(@splat(false));
     rows[0][0] = true;
     var previous: usize = 0;

@@ -109,6 +109,40 @@ file restores inherited settings. Restarting the language server is not required
 Editors without file-watch support pick up feature settings on the next request;
 they need a restart for process-wide compiler/build settings.
 
+## Ignoring extra checks
+
+Create `.xzlsignore` at the project root, with one path or glob per line:
+
+```gitignore
+# Generated and third-party sources
+src/generated.zig
+generated/
+vendor/**
+
+# Keep checks enabled for this file
+!vendor/our_code.zig
+```
+
+Matching files skip XZLS's extra diagnostics: undefined-initialization checks,
+unused-declaration checks, swallowed-error checks, resource warnings, style hints,
+and eager semantic checks. Syntax/AST diagnostics and compiler/build errors remain
+visible. Hover, completion, navigation and indexing remain enabled.
+
+Rules are relative to the directory containing `.xzlsignore`. A basename such as
+`generated.zig` matches at any depth; a leading `/` anchors a rule to that directory.
+Patterns containing `/` are also relative to that directory. A trailing `/` matches
+directories and their contents. `*`, `**`, and `?` have the same glob meanings as
+configuration path overrides. Blank lines and lines beginning with `#` are ignored;
+use `\#` or `\!` to start a literal filename with those characters. Surrounding
+whitespace is trimmed. Character classes and other gitignore escapes are not supported.
+Patterns are case-sensitive.
+Use `/` as the path separator on every platform.
+
+The last matching rule wins. `!pattern` re-enables checks, including files inside an
+ignored directory. Nested `.xzlsignore` files apply after parent files. Updates and
+deletion take effect on the next check; file-watch notifications also clear or
+restore existing diagnostics in open files automatically.
+
 ## JSON autocomplete and validation
 
 The `$schema` line in the example tells your **JSON language server** where to find
