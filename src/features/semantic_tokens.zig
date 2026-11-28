@@ -1196,16 +1196,16 @@ fn semanticTokens(
     /// Otherwise only tokens in the give source range will be returned.
     range: ?types.Range,
 ) Error!?types.semantic_tokens.Result {
-    const limited = switch (server.config_manager.config.semantic_tokens) {
+    const document_uri = Uri.parse(arena, request_uri) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return error.InvalidParams,
+    };
+    const limited = switch ((try server.configForUri(arena, document_uri)).semantic_tokens) {
         .full => false,
         .partial => true,
         .none => return null,
     };
 
-    const document_uri = Uri.parse(arena, request_uri) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => return error.InvalidParams,
-    };
     const handle = server.document_store.getHandle(document_uri) orelse return null;
 
     // Workaround: The Ast on .zon files is unusable when an error occured on the root expr

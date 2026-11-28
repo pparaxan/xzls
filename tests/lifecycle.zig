@@ -11,6 +11,8 @@ test "pushed settings apply when a client also supports pull configuration" {
     var context = try Context.init();
     defer context.deinit();
     const server = context.server;
+    const previous = server.config_manager.impl.configs.get(.lsp_configuration);
+    defer server.config_manager.setConfiguration(.lsp_configuration, &previous) catch unreachable;
     server.client_capabilities.supports_configuration = true;
     server.client_capabilities.supports_workspace_did_change_configuration_dynamic_registration = true;
     const arena = context.arena.allocator();

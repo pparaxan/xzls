@@ -209,7 +209,52 @@ fn generateSchemaFile(
         });
     }
 
-    try std.json.Stringify.value(schema, .{
+    var schema_arena: std.heap.ArenaAllocator = .init(allocator);
+    defer schema_arena.deinit();
+    const arena = schema_arena.allocator();
+    const raw = try std.json.Stringify.valueAlloc(arena, schema, .{ .emit_null_optional_fields = false });
+    var document = try std.json.parseFromSliceLeaky(std.json.Value, arena, raw, .{});
+    const properties = &document.object.getPtr("properties").?.object;
+    for (config.options) |option| {
+        if (option.default != .null) continue;
+        const property = &properties.getPtr(option.name).?.object;
+        var allowed: std.json.Array = .init(arena);
+        try allowed.append(property.get("type").?);
+        try allowed.append(.{ .string = "null" });
+        try property.put(arena, "type", .{ .array = allowed });
+    }
+    try properties.put(arena, "$schema", try std.json.parseFromSliceLeaky(std.json.Value, arena,
+        \\{"type":"string","description":"JSON Schema URL used by JSON language servers for completion and validation."}
+    , .{}));
+    for (@import("project_config_groups.zig").groups) |group| {
+        var fields: std.json.ObjectMap = .empty;
+        for (group.fields) |field| try fields.put(arena, field.name, properties.get(field.option).?);
+        var block: std.json.ObjectMap = .empty;
+        try block.put(arena, "type", .{ .string = "object" });
+        try block.put(arena, "additionalProperties", .{ .bool = false });
+        try block.put(arena, "properties", .{ .object = fields });
+        try properties.put(arena, group.name, .{ .object = block });
+    }
+    var rule_properties: std.json.ObjectMap = .empty;
+    var iter = properties.iterator();
+    while (iter.next()) |entry| try rule_properties.put(arena, entry.key_ptr.*, entry.value_ptr.*);
+    for ([_][]const u8{ "$schema", "Paths", "Build", "zig_exe_path", "zig_lib_path", "builtin_path", "global_cache_path", "enable_build_on_save", "build_on_save_args", "force_autofix" }) |name| {
+        _ = rule_properties.swapRemove(name);
+    }
+    try rule_properties.put(arena, "If", try std.json.parseFromSliceLeaky(std.json.Value, arena,
+        \\{"type":"object","additionalProperties":false,"properties":{"PathMatch":{"type":"array","items":{"type":"string"},"description":"Match any glob relative to this config file: *, ** and ? are supported."},"PathExclude":{"type":"array","items":{"type":"string"},"description":"Exclude matching paths from this override."}}}
+    , .{}));
+    var rule: std.json.ObjectMap = .empty;
+    try rule.put(arena, "type", .{ .string = "object" });
+    try rule.put(arena, "additionalProperties", .{ .bool = false });
+    try rule.put(arena, "properties", .{ .object = rule_properties });
+    var overrides: std.json.ObjectMap = .empty;
+    try overrides.put(arena, "type", .{ .string = "array" });
+    try overrides.put(arena, "items", .{ .object = rule });
+    try overrides.put(arena, "description", .{ .string = "Ordered path-scoped settings. Later matching overrides win." });
+    try properties.put(arena, "Overrides", .{ .object = overrides });
+    try document.object.put(arena, "additionalProperties", .{ .bool = false });
+    try std.json.Stringify.value(document, .{
         .whitespace = .indent_4,
         .emit_null_optional_fields = false,
     }, writer);

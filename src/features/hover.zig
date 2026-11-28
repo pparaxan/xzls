@@ -744,7 +744,7 @@ pub fn @"textDocument/hover"(
         source_index,
         markup_kind,
         server.offset_encoding,
-        server.config_manager.config.hover_show_memory_layout,
+        (try server.configForUri(arena, handle.uri)).hover_show_memory_layout,
     );
 }
 

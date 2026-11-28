@@ -166,10 +166,11 @@ pub fn @"textDocument/inlayHint"(
     defer analyser.deinit();
     analyser.resolve_number_literal_values = true;
 
+    const config = try server.configForUri(arena, handle.uri);
     var builder: Builder = .{
         .arena = arena,
         .analyser = &analyser,
-        .config = &server.config_manager.config,
+        .config = &config,
         .handle = handle,
         // The Language Server Specification does not provide a client capabilities that allows the client to specify the MarkupKind of inlay hints.
         .hover_kind = if (server.client_capabilities.hover_supports_md) .markdown else .plaintext,

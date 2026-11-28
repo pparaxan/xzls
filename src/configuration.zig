@@ -81,6 +81,10 @@ pub const Manager = struct {
         lsp_initialization,
         /// `workspace/didChangeConfiguration` or `workspace/configuration`
         lsp_configuration,
+        /// Project files override editor defaults and settings.
+        project,
+        /// Explicit --config-path settings override discovered project files.
+        explicit_frontend,
     };
 
     /// Does not resolve or validate config options until `resolveConfiguration` has been called.

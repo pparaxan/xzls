@@ -324,6 +324,21 @@ const LoadConfigResult = union(enum) {
     }
 };
 
+fn parseConfigDocument(io: std.Io, arena: std.mem.Allocator, scanner: *std.json.Scanner, options: std.json.ParseOptions, file_path: []const u8) anyerror!xzls.Config {
+    const value = try std.json.parseFromTokenSourceLeaky(std.json.Value, arena, scanner, options);
+    const flat = try @import("project_config.zig").flatten(arena, value);
+    var config = try std.json.parseFromValueLeaky(xzls.Config, arena, flat, options);
+    const cwd = try std.process.currentPathAlloc(io, arena);
+    const directory = try std.Io.Dir.path.resolveAlloc(arena, &.{ cwd, std.Io.Dir.path.dirname(file_path) orelse "." });
+    inline for (xzls.configuration.file_system_config_options) |field| {
+        const path = &@field(config, field.name);
+        if (path.*) |text| if (text.len != 0 and !std.Io.Dir.path.isAbsolute(text)) {
+            path.* = try std.Io.Dir.path.resolveAlloc(arena, &.{ directory, text });
+        };
+    }
+    return config;
+}
+
 fn loadConfigFromFile(io: std.Io, allocator: std.mem.Allocator, file_path: []const u8) error{ Canceled, OutOfMemory }!LoadConfigResult {
     const file_buf = std.Io.Dir.cwd().readFileAlloc(io, file_path, allocator, .limited(16 * 1024 * 1024)) catch |err| switch (err) {
         error.FileNotFound => return .not_found,
@@ -349,12 +364,8 @@ fn loadConfigFromFile(io: std.Io, allocator: std.mem.Allocator, file_path: []con
     errdefer arena_allocator.deinit();
 
     @setEvalBranchQuota(10000);
-    const config = std.json.parseFromTokenSourceLeaky(
-        xzls.Config,
-        arena_allocator.allocator(),
-        &scanner,
-        parse_options,
-    ) catch |err| {
+    const config = parseConfigDocument(io, arena_allocator.allocator(), &scanner, parse_options, file_path) catch |err| {
+        if (err == error.OutOfMemory) return error.OutOfMemory;
         var eb: std.zig.ErrorBundle.Wip = try .init(allocator);
         errdefer eb.deinit();
 
@@ -388,7 +399,7 @@ fn loadConfigFromSystem(io: std.Io, allocator: std.mem.Allocator, environ_map: *
     if (zig_builtin.target.os.tag == .wasi) return .not_found;
 
     const config_filenames = [_][]const u8{
-        "xxzls.json",
+        "xzls.json",
     };
 
     for (
@@ -464,7 +475,7 @@ fn loadConfiguration(
         config.global_cache_path = try std.Io.Dir.path.join(config_arena.allocator(), &.{ cache_dir_path, "zls" });
     }
 
-    try server.config_manager.setConfiguration2(.frontend, &config);
+    try server.config_manager.setConfiguration2(if (maybe_config_path != null) .explicit_frontend else .frontend, &config);
 }
 
 const ParseArgsResult = struct {

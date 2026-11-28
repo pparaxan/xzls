@@ -21,6 +21,7 @@ pub const Error = Analyser.Error || error{InvalidParams};
 
 const Builder = struct {
     server: *Server,
+    config: @import("../Config.zig"),
     analyser: *Analyser,
     arena: std.mem.Allocator,
     orig_handle: *DocumentStore.Handle,
@@ -390,7 +391,7 @@ fn functionTypeCompletion(
 
     const info = func_ty.data.function;
 
-    const config = &builder.server.config_manager.config;
+    const config = &builder.config;
 
     const has_self_param = if (parent_container_ty) |container_ty| blk: {
         if (container_ty.is_type_val) break :blk false;
@@ -715,7 +716,7 @@ fn completeBuiltin(builder: *Builder) error{OutOfMemory}!void {
     const tracy_zone = tracy.trace(@src());
     defer tracy_zone.end();
 
-    const config = &builder.server.config_manager.config;
+    const config = &builder.config;
     const use_placeholders = builder.use_snippets and config.enable_argument_placeholders;
 
     const insert_range, const replace_range, const new_text_format = prepareFunctionCompletion(builder);
@@ -1576,14 +1577,16 @@ pub fn @"textDocument/completion"(server: *Server, arena: std.mem.Allocator, req
 
     std.debug.assert(source_index <= handle.tree.source.len);
 
+    const config = try server.configForUri(arena, handle.uri);
     var builder: Builder = .{
         .server = server,
+        .config = config,
         .analyser = &analyser,
         .arena = arena,
         .orig_handle = handle,
         .source_index = source_index,
         .completions = .empty,
-        .use_snippets = server.config_manager.config.enable_snippets and server.client_capabilities.supports_snippets,
+        .use_snippets = config.enable_snippets and server.client_capabilities.supports_snippets,
     };
 
     if (handle.tree.mode == .zon) {

@@ -25,7 +25,10 @@ pub fn generateDiagnostics(
     const tracy_zone = tracy.trace(@src());
     defer tracy_zone.end();
 
-    const config = &server.config_manager.config;
+    var config_arena: std.heap.ArenaAllocator = .init(server.allocator);
+    defer config_arena.deinit();
+    const effective_config = try server.configForUri(config_arena.allocator(), handle.uri);
+    const config = &effective_config;
 
     var maybe_eb: ?*const std.zig.ErrorBundle = null;
 
@@ -309,7 +312,10 @@ pub fn getAstCheckDiagnostics(server: *Server, handle: *DocumentStore.Handle) er
     defer tracy_zone.end();
 
     std.debug.assert(handle.tree.errors.len == 0);
-    const config = &server.config_manager.config;
+    var config_arena: std.heap.ArenaAllocator = .init(server.allocator);
+    defer config_arena.deinit();
+    const effective_config = try server.configForUri(config_arena.allocator(), handle.uri);
+    const config = &effective_config;
 
     if (std.process.can_spawn and
         config.prefer_ast_check_as_child_process and

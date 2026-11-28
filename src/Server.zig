@@ -10,6 +10,7 @@ const zig_builtin = @import("builtin");
 const build_options = @import("build_options");
 const Config = @import("Config.zig");
 const configuration = @import("configuration.zig");
+const ProjectConfig = @import("project_config.zig");
 const DocumentStore = @import("DocumentStore.zig");
 const lsp = @import("lsp");
 const types = lsp.types;
@@ -32,6 +33,7 @@ const log = std.log.scoped(.server);
 
 // public fields
 io: std.Io,
+project_config: ProjectConfig.Manager,
 allocator: std.mem.Allocator,
 config_manager: *configuration.Manager,
 document_store: DocumentStore,
@@ -266,6 +268,59 @@ pub fn initAnalyser(server: *Server, arena: std.mem.Allocator, handle: ?*Documen
     );
 }
 
+pub fn configForUri(server: *Server, arena: std.mem.Allocator, uri: Uri) error{ OutOfMemory, Canceled }!Config {
+    var config = server.config_manager.config;
+    // Recompute file settings from their inherited layer so removing a root
+    // config also works on clients that do not report file-watch events.
+    var inherited: Config = .{};
+    for ([_]configuration.Manager.Tag{ .frontend, .lsp_initialization, .lsp_configuration }) |tag| {
+        ProjectConfig.overlay(&inherited, server.config_manager.impl.configs.get(tag));
+    }
+    const project = server.config_manager.impl.configs.get(.project);
+    inline for (@typeInfo(configuration.UnresolvedConfig).@"struct".field_names) |name| {
+        if (@field(project, name) != null) @field(config, name) = @field(inherited, name);
+    }
+    const path = uri.toFsPath(arena) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.UnsupportedScheme => return config,
+    };
+    const options = server.project_config.options(arena, path) catch |err| switch (err) {
+        error.OutOfMemory, error.Canceled => |e| return e,
+        else => {
+            server.showMessage(.Error, "Invalid xzls.json configuration for {s}: {t}", .{ path, err });
+            return config;
+        },
+    };
+    ProjectConfig.overlay(&config, options);
+    // A running server has one compiler and library/cache directory set.
+    inline for (configuration.file_system_config_options) |field| {
+        @field(config, field.name) = @field(server.config_manager.config, field.name);
+    }
+    for ([_]configuration.Manager.Tag{.explicit_frontend}) |tag| {
+        ProjectConfig.overlay(&config, server.config_manager.impl.configs.get(tag));
+    }
+    return config;
+}
+
+fn reloadProjectConfiguration(server: *Server, arena: std.mem.Allocator) error{ OutOfMemory, Canceled }!void {
+    var options: configuration.UnresolvedConfig = .{};
+    if (server.workspaces.items.len == 1) {
+        const root = server.workspaces.items[0].uri.toFsPath(arena) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.UnsupportedScheme => return,
+        };
+        const file = try std.Io.Dir.path.join(arena, &.{ root, "__xzls_project__" });
+        options = server.project_config.options(arena, file) catch |err| switch (err) {
+            error.OutOfMemory, error.Canceled => |e| return e,
+            else => {
+                server.showMessage(.Error, "Failed to load project xzls.json: {t}", .{err});
+                return;
+            },
+        };
+    }
+    try server.config_manager.setConfiguration(.project, &options);
+}
+
 /// If `force_autofix` is enabled, implement autofix without relying on a `source.fixall` code action.
 pub fn autofixWorkaround(server: *Server) enum {
     /// Autofix is implemented using `textDocument/willSaveWaitUntil`.
@@ -476,6 +531,13 @@ fn initializeHandler(server: *Server, arena: std.mem.Allocator, request: types.I
         }
     }
 
+    if (request.workspaceFolders == null) {
+        if (request.rootUri) |root_uri| {
+            const uri = Uri.parse(arena, root_uri) catch return error.InvalidParams;
+            try server.addWorkspace(uri);
+        }
+    }
+    try server.reloadProjectConfiguration(arena);
     server.status = .initializing;
 
     {
@@ -601,9 +663,9 @@ fn initializedHandler(server: *Server, arena: std.mem.Allocator, notification: t
     }
 
     if (server.client_capabilities.supports_workspace_did_change_watched_files) {
-        // `{ "watchers": [ { "globPattern": "**/*.{zig,zon}" } ] }`
+        // Include project settings so saves, external edits and deletions reload them.
         var watcher: std.json.ObjectMap = .empty;
-        try watcher.putNoClobber(arena, "globPattern", .{ .string = "**/*.{zig,zon}" });
+        try watcher.putNoClobber(arena, "globPattern", .{ .string = "**/*.{zig,zon,json}" });
         var watchers_arr: std.json.Array = try .initCapacity(arena, 1);
         watchers_arr.appendAssumeCapacity(.{ .object = watcher });
         var fs_watcher_obj: std.json.ObjectMap = .empty;
@@ -764,6 +826,7 @@ fn handleConfiguration(server: *Server, json: std.json.Value) error{ Canceled, O
 const Workspace = struct {
     uri: Uri,
     build_on_save: if (BuildOnSave.isSupportedComptime()) ?BuildOnSave else ?noreturn,
+    build_settings_hash: ?u64 = null,
 
     fn init(server: *Server, uri: Uri) error{OutOfMemory}!Workspace {
         const duped_uri = try uri.dupe(server.allocator);
@@ -790,7 +853,21 @@ const Workspace = struct {
         const io = args.server.io;
         const gpa = args.server.allocator;
         const config_manager = args.server.config_manager;
-        const config = &config_manager.config;
+        var config_arena: std.heap.ArenaAllocator = .init(gpa);
+        defer config_arena.deinit();
+        const root_uri = Uri.parse(config_arena.allocator(), try config_arena.allocator().print("{s}/__xzls_project__", .{workspace.uri.raw})) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => unreachable, // Appending a literal path segment preserves a valid URI.
+        };
+        const project_settings = try args.server.configForUri(config_arena.allocator(), root_uri);
+        const config = &project_settings;
+        var settings_hash: std.hash.Wyhash = .init(0);
+        std.hash.autoHash(&settings_hash, config.enable_build_on_save);
+        for (config.build_on_save_args) |argument| {
+            std.hash.autoHash(&settings_hash, argument.len);
+            settings_hash.update(argument);
+        }
+        const signature = settings_hash.final();
 
         const enable, const support_file_watching = if (config_manager.zig_exe) |zig_exe| switch (BuildOnSave.FileWatchSupport.check(zig_exe.version)) {
             .supported => .{ config.enable_build_on_save orelse true, true },
@@ -800,7 +877,7 @@ const Workspace = struct {
         } else .{ false, false };
 
         if (workspace.build_on_save) |*build_on_save| {
-            if (enable and !args.restart) return;
+            if (enable and !args.restart and workspace.build_settings_hash == signature) return;
             log.debug("stopped Build-On-Save for '{s}'", .{workspace.uri.raw});
             build_on_save.deinit();
             workspace.build_on_save = null;
@@ -848,24 +925,13 @@ const Workspace = struct {
                 return;
             },
         };
+        workspace.build_settings_hash = signature;
     }
 };
 
 fn addWorkspace(server: *Server, uri: Uri) error{ Canceled, OutOfMemory }!void {
     try server.workspaces.ensureUnusedCapacity(server.allocator, 1);
     server.workspaces.appendAssumeCapacity(try Workspace.init(server, uri));
-
-    if (BuildOnSave.isSupportedComptime() and
-        // Don't initialize build on save until initialization finished.
-        // If the client supports the `workspace/configuration` request, wait
-        // until we have received workspace configuration from the server.
-        (server.status == .initialized and !server.client_capabilities.supports_configuration))
-    {
-        try server.workspaces.items[server.workspaces.items.len - 1].refreshBuildOnSave(.{
-            .server = server,
-            .restart = false,
-        });
-    }
 
     const file_count = server.document_store.loadDirectoryRecursive(uri) catch |err| switch (err) {
         error.Canceled, error.OutOfMemory => |e| return e,
@@ -900,6 +966,21 @@ fn didChangeWatchedFilesHandler(server: *Server, arena: std.mem.Allocator, notif
             else => return error.InvalidParams,
         };
         const file_extension = std.Io.Dir.path.extension(uri.raw);
+        if (std.mem.endsWith(u8, uri.raw, "/xzls.json")) {
+            try server.reloadProjectConfiguration(arena);
+            try server.resolveConfiguration();
+            var handles = DocumentStore.HandleIterator{ .store = &server.document_store };
+            while (handles.next()) |handle| if (handle.lsp_synced) server.generateDiagnostics(handle);
+            if (server.document_store.lsp_capabilities.supports_semantic_tokens_refresh) {
+                const message = try server.sendToClientRequest(.{ .string = "semantic_tokens_refresh" }, "workspace/semanticTokens/refresh", @as(?void, null));
+                server.allocator.free(message);
+            }
+            if (server.document_store.lsp_capabilities.supports_inlay_hints_refresh) {
+                const message = try server.sendToClientRequest(.{ .string = "inlay_hints_refresh" }, "workspace/inlayHint/refresh", @as(?void, null));
+                server.allocator.free(message);
+            }
+            continue;
+        }
         if (!std.mem.eql(u8, file_extension, ".zig") and !std.mem.eql(u8, file_extension, ".zon")) continue;
 
         switch (change.type) {
@@ -932,6 +1013,8 @@ fn didChangeWorkspaceFoldersHandler(server: *Server, arena: std.mem.Allocator, n
         };
         server.removeWorkspace(uri);
     }
+    try server.reloadProjectConfiguration(arena);
+    try server.resolveConfiguration();
 }
 
 fn didChangeConfigurationHandler(server: *Server, arena: std.mem.Allocator, notification: types.workspace.configuration.did_change.Params) Error!void {
@@ -1402,6 +1485,7 @@ pub fn create(options: CreateOptions) std.mem.Allocator.Error!*Server {
         .io = io,
         .allocator = allocator,
         .config_manager = options.config_manager,
+        .project_config = .init(io, allocator),
         .document_store = .{
             .io = io,
             .allocator = allocator,
@@ -1430,6 +1514,7 @@ pub fn create(options: CreateOptions) std.mem.Allocator.Error!*Server {
 
 pub fn destroy(server: *Server) void {
     server.wait_group.cancel(server.io);
+    server.project_config.deinit();
     server.document_store.deinit();
     server.ip.deinit(server.allocator);
     for (server.workspaces.items) |*workspace| workspace.deinit(server.allocator);
