@@ -341,7 +341,7 @@ fn createTracyModule(
 }
 
 /// 1. compile XZLS binaries to different targets
-/// 2. compress them (`.tar.xz`, `.tar.gz`, and `.zip`)
+/// 2. compress them (`.tar.xz` and `.zip`)
 /// 3. install artifacts to `./zig-out`
 fn release(b: *Build, release_artifacts: []const *Build.Step.Compile, released_xzls_version: std.SemanticVersion) void {
     std.debug.assert(release_artifacts.len > 0);
@@ -356,7 +356,6 @@ fn release(b: *Build, release_artifacts: []const *Build.Step.Compile, released_x
     const FileExtension = enum {
         zip,
         @"tar.xz",
-        @"tar.gz",
     };
 
     var compressed_artifacts: std.array_hash_map.String(std.Build.LazyPath) = .empty;
@@ -366,7 +365,7 @@ fn release(b: *Build, release_artifacts: []const *Build.Step.Compile, released_x
         const is_windows = resolved_target.os.tag == .windows;
         const exe_name = b.fmt("{s}{s}", .{ exe.name, resolved_target.exeFileExt() });
 
-        const extensions: []const FileExtension = if (is_windows) &.{.zip} else &.{ .@"tar.xz", .@"tar.gz" };
+        const extensions: []const FileExtension = if (is_windows) &.{.zip} else &.{.@"tar.xz"};
 
         for (extensions) |extension| {
             const file_name = b.fmt("xzls-{t}-{t}-{f}.{t}", .{
@@ -381,7 +380,6 @@ fn release(b: *Build, release_artifacts: []const *Build.Step.Compile, released_x
             compress_cmd.step.max_rss = switch (extension) {
                 .zip => 160 * 1024 * 1024, // 160 MiB
                 .@"tar.xz" => 768 * 1024 * 1024, // 512 MiB
-                .@"tar.gz" => 16 * 1024 * 1024, // 12 MiB
             };
             switch (extension) {
                 .zip => {
@@ -392,9 +390,7 @@ fn release(b: *Build, release_artifacts: []const *Build.Step.Compile, released_x
                     compress_cmd.addFileArg(b.path("LICENSE"));
                     compress_cmd.addFileArg(b.path("README.md"));
                 },
-                .@"tar.xz",
-                .@"tar.gz",
-                => {
+                .@"tar.xz" => {
                     compress_cmd.setEnvironmentVariable("XZ_OPT", "-9");
                     compress_cmd.addArgs(&.{ "tar", "caf" });
                     compressed_artifacts.putNoClobber(b.allocator, file_name, compress_cmd.addOutputFileArg(file_name)) catch @panic("OOM");
