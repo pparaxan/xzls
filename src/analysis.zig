@@ -2556,6 +2556,40 @@ fn resolveTypeOfNodeUncached(analyser: *Analyser, options: ResolveOptions) Error
                 .compile_error => {
                     return .{ .data = .{ .compile_error = node_handle }, .is_type_val = false };
                 },
+                .Enum => {
+                    if (params.len != 4) return null;
+                    const names = try analyser.resolveReflectedEnum(.of(params[2], handle), "field_names", 0) orelse return .unknown_type;
+                    const tag = try analyser.resolveTypeOfNodeInternal(.of(params[0], handle)) orelse return .unknown_type;
+                    const tag_index = tag.ipIndex() orelse return .unknown_type;
+                    if (!tag.is_type_val or analyser.ip.zigTypeTag(tag_index) != .int) return .unknown_type;
+                    const source_info = names.data.container;
+                    const scope_handle = source_info.scope_handle;
+                    const scope = try scope_handle.handle.getDocumentScope();
+                    var fields: std.array_hash_map.Auto(InternPool.String, void) = .empty;
+                    var owns_fields = true;
+                    defer if (owns_fields) fields.deinit(analyser.ip.gpa);
+                    for (scope.getScopeDeclarationsConst(scope_handle.scope)) |decl_index| {
+                        const decl = scope.declarations.get(@backingInt(decl_index));
+                        if (decl != .ast_node) continue;
+                        const source_tree = &scope_handle.handle.tree;
+                        if (!source_tree.nodeTag(decl.ast_node).isContainerField()) continue;
+                        const name = offsets.identifierTokenToNameSlice(source_tree, decl.nameToken(source_tree));
+                        const interned = try analyser.ip.string_pool.getOrPutString(analyser.ip.io, analyser.ip.gpa, name);
+                        try fields.put(analyser.ip.gpa, interned, {});
+                    }
+                    const origin = try analyser.ip.string_pool.getOrPutString(analyser.ip.io, analyser.ip.gpa, handle.uri.raw);
+                    const index = try analyser.ip.createEnum(.{
+                        .completion_origin = .{ .uri = origin, .node = @backingInt(node) },
+                        .tag_type = tag_index,
+                        .fields = fields,
+                        // The names are known independently of comptime-generated backing values.
+                        .values = .empty,
+                        .namespace = .none,
+                        .tag_type_inferred = false,
+                    });
+                    owns_fields = false;
+                    return Type.fromIP(analyser, .type_type, try analyser.ip.get(.{ .enum_type = index }));
+                },
                 .EnumLiteral => {
                     return Type.fromIP(analyser, .type_type, .enum_literal_type);
                 },
@@ -3992,6 +4026,8 @@ pub const Type = struct {
     }
 
     fn withoutIPIndex(self: Type, analyser: *Analyser) Type {
+        // A known type is required to describe the result of a type-producing block.
+        if (self.is_type_val) return self;
         return switch (self.data) {
             .ip_index => |payload| fromIP(analyser, payload.type, null),
             else => self,
@@ -5223,6 +5259,45 @@ pub fn resolveImportString(analyser: *Analyser, handle: *DocumentStore.Handle, i
                 .is_type_val = true,
             };
         },
+    }
+}
+
+/// Follow only the reflection path used for @Enum field names; do not execute comptime code.
+fn resolveReflectedEnum(analyser: *Analyser, value: NodeWithHandle, field: []const u8, depth: usize) Error!?Type {
+    if (depth >= 32) return null;
+    const tree = &value.handle.tree;
+    if (tree.fullVarDecl(value.node)) |decl| {
+        if (tree.tokenTag(decl.ast.mut_token) != .keyword_const) return null;
+        return analyser.resolveReflectedEnum(.of(decl.ast.init_node.unwrap() orelse return null, value.handle), field, depth + 1);
+    }
+    switch (tree.nodeTag(value.node)) {
+        .identifier => {
+            const token = tree.nodeMainToken(value.node);
+            const decl = try analyser.lookupSymbolGlobal(value.handle, offsets.identifierTokenToNameSlice(tree, token), tree.tokenStart(token)) orelse return null;
+            if (decl.decl != .ast_node) return null;
+            return analyser.resolveReflectedEnum(.of(decl.decl.ast_node, decl.handle), field, depth + 1);
+        },
+        .field_access => {
+            const lhs, const token = tree.nodeData(value.node).node_and_token;
+            if (std.mem.eql(u8, offsets.identifierTokenToNameSlice(tree, token), field)) {
+                if (std.mem.eql(u8, field, "field_names")) return analyser.resolveReflectedEnum(.of(lhs, value.handle), "enum", depth + 1);
+                return analyser.resolveReflectedEnum(.of(lhs, value.handle), "", depth + 1);
+            }
+            const ty = try analyser.resolveTypeOfNode(.of(lhs, value.handle)) orelse return null;
+            const decl = try ty.lookupSymbol(analyser, offsets.identifierTokenToNameSlice(tree, token)) orelse return null;
+            if (decl.decl != .ast_node) return null;
+            return analyser.resolveReflectedEnum(.of(decl.decl.ast_node, decl.handle), field, depth + 1);
+        },
+        .builtin_call, .builtin_call_comma, .builtin_call_two, .builtin_call_two_comma => {
+            if (field.len != 0 or !std.mem.eql(u8, tree.tokenSlice(tree.nodeMainToken(value.node)), "@typeInfo")) return null;
+            var buffer: [2]Ast.Node.Index = undefined;
+            const params = tree.builtinCallParams(&buffer, value.node).?;
+            if (params.len != 1) return null;
+            const ty = try analyser.resolveTypeOfNode(.of(params[0], value.handle)) orelse return null;
+            if (!ty.is_type_val or !ty.isEnumType()) return null;
+            return ty;
+        },
+        else => return null,
     }
 }
 

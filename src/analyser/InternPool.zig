@@ -1008,6 +1008,8 @@ pub const Struct = struct {
 };
 
 pub const Enum = struct {
+    /// Generated enums may have known names while their backing values remain unresolved.
+    completion_origin: ?struct { uri: String, node: u32 } = null,
     tag_type: InternPool.Index,
     fields: std.array_hash_map.Auto(String, void),
     values: std.array_hash_map.Auto(InternPool.Index, void),
@@ -1526,6 +1528,17 @@ pub fn createStruct(ip: *InternPool, struct_info: Struct) Allocator.Error!Struct
 pub fn createEnum(ip: *InternPool, enum_info: Enum) Allocator.Error!Enum.Index {
     ip.lock.lockUncancelable(ip.io);
     defer ip.lock.unlock(ip.io);
+    if (enum_info.completion_origin) |origin| {
+        for (0..ip.enums.count()) |i| {
+            const existing = ip.enums.at(i);
+            const other = existing.completion_origin orelse continue;
+            if (origin.uri != other.uri or origin.node != other.node or existing.tag_type != enum_info.tag_type) continue;
+            if (!std.mem.eql(String, existing.fields.keys(), enum_info.fields.keys())) continue;
+            var fields = enum_info.fields;
+            fields.deinit(ip.gpa);
+            return @fromBackingInt(@intCast(i));
+        }
+    }
     try ip.enums.append(ip.gpa, enum_info);
     return @fromBackingInt(@intCast(ip.enums.count() - 1));
 }
@@ -3700,6 +3713,7 @@ pub fn onePossibleValue(ip: *InternPool, ty: Index) Index {
         .error_set_type => Index.none,
         .enum_type => |enum_index| {
             const enum_info = ip.getEnum(enum_index);
+            if (enum_info.completion_origin != null) return Index.none;
             return switch (enum_info.fields.count()) {
                 0 => Index.unreachable_value,
                 1 => enum_info.values.keys()[0],

@@ -5609,3 +5609,62 @@ test "postfix dot completions" {
         .{ .label = "switch", .kind = .Snippet },
     });
 }
+
+test "generated enum reflected field names" {
+    const prefix =
+        \\const Original = enum(u16) {
+        \\    enter = 13,
+        \\    @"escape-key" = 27,
+        \\    pub fn ignored() void {}
+        \\};
+        \\const keycode_info = @typeInfo(Original).@"enum";
+        \\pub const KeyCode = make_keycode: {
+        \\    var keycode_vals: [keycode_info.field_names.len]u32 = undefined;
+        \\    for (keycode_info.field_values, 0..) |val, i| {
+        \\        keycode_vals[i] = val;
+        \\    }
+        \\    break :make_keycode @Enum(u32, .exhaustive, keycode_info.field_names, keycode_vals);
+        \\};
+        \\
+    ;
+    const expected = &.{
+        Completion{ .label = "enter", .kind = .EnumMember },
+        Completion{ .label = "escape-key", .kind = .EnumMember },
+    };
+    try testCompletion(prefix ++ "const value = KeyCode.<cursor>;", expected);
+    const literal_expected = &.{
+        Completion{ .label = "enter", .kind = .EnumMember },
+        Completion{ .label = "@\"escape-key\"", .kind = .EnumMember },
+    };
+    try testCompletion(prefix ++ "const value: KeyCode = .<cursor>;", literal_expected);
+    try testCompletion(prefix ++ "fn take(_: KeyCode) void {}\nfn main() void { take(.<cursor>); }", literal_expected);
+}
+
+test "generated enum imported names and repeated requests" {
+    var context = try Context.init();
+    defer context.deinit();
+    _ = try context.addDocument(.{ .filename = "enum_source.zig", .source =
+        \\pub const Keycode = enum(u8) { enter = 13 };
+        \\pub const info = @typeInfo(Keycode).@"enum";
+    });
+    const source =
+        \\const sdl = @import("enum_source.zig");
+        \\const info = sdl.info;
+        \\const names = info.field_names;
+        \\const KeyCode = @Enum(u32, .exhaustive, names, undefined);
+        \\const value = KeyCode.
+    ;
+    const uri = try context.addDocument(.{ .source = source });
+    var enum_count: usize = 0;
+    for (0..3) |i| {
+        const response = (try context.server.sendRequestSync(context.arena.allocator(), "textDocument/completion", .{
+            .textDocument = .{ .uri = uri.raw },
+            .position = offsets.indexToPosition(source, source.len, context.server.offset_encoding),
+        })).?;
+        const items = response.completion_list.items;
+        try std.testing.expectEqual(@as(usize, 1), items.len);
+        try std.testing.expectEqualStrings("enter", items[0].label);
+        if (i == 0) enum_count = context.server.ip.enums.count();
+        try std.testing.expectEqual(enum_count, context.server.ip.enums.count());
+    }
+}

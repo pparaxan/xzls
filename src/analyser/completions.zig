@@ -141,11 +141,11 @@ pub fn dotCompletions(
         .enum_type => |enum_index| {
             const enum_info = ip.getEnum(enum_index);
             try completions.ensureUnusedCapacity(arena, enum_info.fields.count());
-            for (enum_info.fields.keys(), enum_info.values.keys()) |name, field_value| {
+            for (enum_info.fields.keys(), 0..) |name, field_index| {
                 completions.appendAssumeCapacity(.{
                     .label = try arena.print("{f}", .{ip.fmtId(name)}),
-                    .kind = .Field,
-                    .detail = try arena.print("{f}", .{field_value.fmt(ip)}),
+                    .kind = .EnumMember,
+                    .detail = if (field_index < enum_info.values.count()) try arena.print("{f}", .{enum_info.values.keys()[field_index].fmt(ip)}) else null,
                 });
             }
         },

@@ -2024,6 +2024,19 @@ fn collectContainerFields(
     container: Analyser.Type,
     omit_members: std.BufSet,
 ) Analyser.Error!void {
+    if (container.data == .ip_index) {
+        const payload = container.data.ip_index;
+        const index = if (container.is_type_val) payload.index orelse return else payload.type;
+        if (builder.analyser.ip.indexToKey(index) == .enum_type) {
+            const info = builder.analyser.ip.getEnum(builder.analyser.ip.indexToKey(index).enum_type);
+            for (info.fields.keys()) |name| {
+                const label = try builder.arena.print("{f}", .{builder.analyser.ip.fmtId(name)});
+                if (omit_members.contains(label)) continue;
+                try builder.completions.append(builder.arena, .{ .label = label, .kind = .EnumMember });
+            }
+        }
+        return;
+    }
     const info, const type_maybe = info: switch (container.data) {
         .container => |info| .{ info, null },
         .optional => |opt| {
