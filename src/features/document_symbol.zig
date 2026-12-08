@@ -31,6 +31,7 @@ pub fn @"textDocument/documentSymbol"(
 
 const Symbol = struct {
     name_token: Ast.TokenIndex,
+    name: ?[]const u8 = null,
     detail: ?[]const u8 = null,
     kind: types.SymbolKind,
     loc: offsets.Loc,
@@ -117,6 +118,23 @@ pub fn getDocumentSymbols(
                     .kind = kind,
                     .loc = offsets.nodeToLoc(tree, node),
                     .selection_loc = offsets.tokenToLoc(tree, var_decl_name_token),
+                    .children = .empty,
+                };
+            },
+
+            .@"switch", .switch_comma => blk: {
+                const switch_token = tree.fullSwitch(node).?.ast.switch_token;
+                const condition = tree.nodeData(node).node_and_extra[0];
+                const selection_loc: offsets.Loc = .{
+                    .start = offsets.tokenToLoc(tree, switch_token).start,
+                    .end = offsets.tokenToLoc(tree, tree.lastToken(condition) + 1).end,
+                };
+                break :blk .{
+                    .name_token = switch_token,
+                    .name = offsets.locToSlice(tree.source, selection_loc),
+                    .kind = .Object,
+                    .loc = offsets.nodeToLoc(tree, node),
+                    .selection_loc = selection_loc,
                     .children = .empty,
                 };
             },
@@ -235,7 +253,7 @@ pub fn getDocumentSymbols(
         };
 
         switch (tree.tokenTag(symbol.name_token)) {
-            .identifier, .string_literal => {},
+            .identifier, .string_literal, .keyword_switch => {},
             else => unreachable,
         }
 
@@ -288,7 +306,7 @@ fn convertSymbols(
             try queue.append(arena, .{ symbol.children.items, document_symbol_children });
 
             document_symbol.* = .{
-                .name = tokenNameMaybeQuotes(tree, symbol.name_token),
+                .name = symbol.name orelse tokenNameMaybeQuotes(tree, symbol.name_token),
                 .detail = symbol.detail,
                 .kind = symbol.kind,
                 // will be set later through the mapping below

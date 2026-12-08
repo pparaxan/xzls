@@ -199,6 +199,45 @@ test "nested function declarations" {
     );
 }
 
+test "switch expressions provide nested context" {
+    try testDocumentSymbol(
+        \\fn foo(value: u32) void {
+        \\    switch (value) {
+        \\        0 => switch (value + 1) {
+        \\            else => {},
+        \\        },
+        \\        else => {},
+        \\    }
+        \\    switch (value) { else => {} }
+        \\}
+    ,
+        \\Function foo (fn foo(value: u32) void)
+        \\  Object switch (value)
+        \\    Object switch (value + 1)
+        \\  Object switch (value)
+    );
+}
+
+test "labeled switch context ranges" {
+    const source = "fn foo() void { state: switch (@as(u8, 0)) { else => {} } }";
+    var arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arena.deinit();
+    var tree = try std.zig.Ast.parse(allocator, source, .{ .mode = .zig });
+    defer tree.deinit(allocator);
+
+    const symbols = try zls.document_symbol.getDocumentSymbols(arena.allocator(), &tree, .@"utf-16");
+    const symbol = symbols[0].children.?[0];
+    try std.testing.expectEqualStrings("switch (@as(u8, 0))", symbol.name);
+    try std.testing.expectEqualStrings(
+        "switch (@as(u8, 0))",
+        zls.offsets.rangeToSlice(source, symbol.selectionRange, .@"utf-16"),
+    );
+    try std.testing.expectEqualStrings(
+        "state: switch (@as(u8, 0)) { else => {} }",
+        zls.offsets.rangeToSlice(source, symbol.range, .@"utf-16"),
+    );
+}
+
 fn testDocumentSymbol(source: []const u8, expected: []const u8) !void {
     var ctx: Context = try .init();
     defer ctx.deinit();
